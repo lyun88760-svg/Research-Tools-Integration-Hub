@@ -1,0 +1,46 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(sqlite3 \"d:/java 程序目录/新建文件夹/backend/data/research_tools.db\" \":*)",
+      "Bash(sqlite3 \"d:/java 程序目录/新建文件夹/backend/data/research_tools.db\" \"SELECT id, github_repo FROM tools;\")",
+      "Bash(python sync_tools.py)",
+      "Bash(sqlite3 \"d:/java 程序目录/新建文件夹/backend/data/research_tools.db\" \"UPDATE tools SET github_repo = ''Z3Prover/z3'' WHERE id = 1; UPDATE tools SET github_repo = ''valgrind/valgrind'' WHERE id = 3;\")",
+      "Bash(sqlite3 \"d:/java 程序目录/新建文件夹/backend/data/research_tools.db\" \"SELECT ''tools'' as tbl, COUNT\\(*\\) as cnt FROM tools UNION ALL SELECT ''tool_translations'', COUNT\\(*\\) FROM tool_translations UNION ALL SELECT ''categories'', COUNT\\(*\\) FROM categories UNION ALL SELECT ''users'', COUNT\\(*\\) FROM users UNION ALL SELECT ''comments'', COUNT\\(*\\) FROM comments UNION ALL SELECT ''ui_translations'', COUNT\\(*\\) FROM ui_translations;\")",
+      "Bash(sqlite3 \"d:/java 程序目录/新建文件夹/backend/data/research_tools.db\" \"SELECT t.id, t.github_repo, tt.locale, tt.name FROM tools t JOIN tool_translations tt ON t.id = tt.tool_id LIMIT 10;\")",
+      "Bash(sqlite3 \"d:/java 程序目录/新建文件夹/backend/data/research_tools.db\" \"SELECT t.id, t.github_repo, c.name_en, c.name_zh FROM tools t LEFT JOIN categories c ON t.category_id = c.id;\")",
+      "Bash(TOKEN=\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjIsImVtYWlsIjoidGVzdEB0ZXN0LmNvbSIsInJvbGUiOiJ1c2VyIiwiZXhwIjoxNzc0NTMzNDE0fQ.2wdUXLA1ClAxHzfOzHwEk0RLHUoCGo3rKAquiJ3vRdo\")",
+      "Bash(curl -s -H \"Authorization: Bearer $TOKEN\" \"http://localhost:8000/api/auth/me\")",
+      "Bash(curl -s \"http://localhost:3001/api/tools?limit=3\")",
+      "Bash(sqlite3 \"d:/java 程序目录/新建文件夹/backend/data/research_tools.db\" \"ALTER TABLE tools ADD COLUMN platforms TEXT;\")",
+      "Bash(sqlite3 \"d:/java 程序目录/新建文件夹/backend/data/research_tools.db\" \"ALTER TABLE tools ADD COLUMN architectures TEXT;\")",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" \"http://localhost:3001/_next/static/css/app/layout.css?v=1773937032908\")",
+      "Bash(curl -s \"http://localhost:3002/_next/static/css/app/layout.css\")",
+      "Bash(curl -s \"http://localhost:3002/_next/static/css/app/layout.css?v=1773937519197\")",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" \"http://localhost:3002/_next/static/css/app/layout.css\")",
+      "Bash(curl -s -I \"http://localhost:3000/_next/static/css/app/layout.css\")",
+      "Bash(pip list:*)",
+      "Bash(python -m app.main)",
+      "Bash(npx create-next-app@latest frontend --typescript --tailwind --eslint --app --no-src-dir --import-alias \"@/*\" --use-npm)",
+      "Bash(yes \"\")",
+      "Bash(curl -s http://localhost:3000 -o /dev/null -w \"%{http_code}\")",
+      "Bash(curl -s http://localhost:3000/tools/1 -o /dev/null -w \"%{http_code}\")",
+      "Bash(curl -s http://localhost:3000/tools -o /dev/null -w \"%{http_code}\")",
+      "Bash(curl -s -o /dev/null -w \"/: %{http_code}\\\\n\" http://localhost:3000/)",
+      "Bash(curl -s -o /dev/null -w \"/tools: %{http_code}\\\\n\" http://localhost:3000/tools)",
+      "Bash(curl -s -o /dev/null -w \"/tools/1: %{http_code}\\\\n\" http://localhost:3000/tools/1)",
+      "Bash(curl -s -o /dev/null -w \"/categories: %{http_code}\\\\n\" http://localhost:3000/categories)",
+      "Bash(curl -s -o /dev/null -w \"/favorites: %{http_code}\\\\n\" http://localhost:3000/favorites)",
+      "Bash(curl -s -o /dev/null -w \"/categories/os: %{http_code}\\\\n\" http://localhost:3000/categories/os)",
+      "Bash(python init_db.py)",
+      "Bash(python -c \":*)",
+      "Bash(curl -s \"http://localhost:8000/api/tools?page=1&page_size=3\")"
+    ],
+    "additionalDirectories": [
+      "d:\\java 程序目录\\新建文件夹\\frontend\\app\\tools",
+      "d:\\java 程序目录\\新建文件夹\\frontend\\app\\categories"
+    ]
+  },
+  "enabledPlugins": {
+    "frontend-design@claude-plugins-official": true
+  }
+}

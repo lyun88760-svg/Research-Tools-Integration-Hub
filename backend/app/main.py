@@ -1,0 +1,110 @@
+"""
+科研助手-工具集成平台 - FastAPI 后端主入口
+SQLite + sqlite-vec 版本
+"""
+
+import asyncio
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.config import settings
+from app.db.database import init_db, async_session_maker
+from app.services.github_sync_service import scheduler_manager
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """应用生命周期"""
+    # 启动时
+    print(f"Starting {settings.APP_NAME}...")
+
+    # 初始化数据库
+    await init_db()
+
+    # 启动 GitHub 同步调度器
+    try:
+        await scheduler_manager.start()
+    except Exception as e:
+        print(f"[WARN] Scheduler start failed: {e}")
+
+    yield
+
+    # 关闭时
+    print("Shutting down...")
+    try:
+        await scheduler_manager.stop()
+    except Exception as e:
+        print(f"[WARN] Scheduler stop failed: {e}")
+
+
+app = FastAPI(
+    title=settings.APP_NAME,
+    description="科研工具导航与分发平台 API (SQLite + sqlite-vec)",
+    version="1.0.0",
+    debug=settings.DEBUG,
+    lifespan=lifespan
+)
+
+# CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# =====================================================
+# 注册路由
+# =====================================================
+def include_routers():
+    """注册所有路由"""
+    from app.api import auth, tools, rag, crawler, github, tools_admin, translations, comments, settings
+
+    app.include_router(auth.router)
+    app.include_router(tools.router)
+    app.include_router(rag.router)
+    app.include_router(crawler.router)
+    app.include_router(github.router)
+    app.include_router(tools_admin.router)
+    app.include_router(translations.router)
+    app.include_router(comments.router)
+    app.include_router(settings.router)
+
+
+include_routers()
+
+
+@app.get("/")
+async def root():
+    return {
+        "name": settings.APP_NAME,
+        "version": "1.0.0",
+        "status": "running",
+        "database": "SQLite"
+    }
+
+
+@app.get("/health")
+async def health_check():
+    return {"status": "healthy"}
+
+
+# =====================================================
+# 数据库初始化命令
+# =====================================================
+@app.post("/init-db")
+async def initialize_database():
+    """初始化数据库 (手动触发)"""
+    await init_db()
+    return {"message": "Database initialized"}
+
+
+if __name__ == "__main__":
+    import uvicorn
+    import os
+    port = int(os.environ.get("PORT", 8001))
+    uvicorn.run(app, host="0.0.0.0", port=port)
