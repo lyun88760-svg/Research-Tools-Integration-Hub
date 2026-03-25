@@ -58,6 +58,7 @@ class AIChatRequest(BaseModel):
 class AIChatResponse(BaseModel):
     response: str
     tool_ids: List[int] = []
+    tools: List[SearchResult] = []
 
 
 # =====================================================
@@ -241,7 +242,8 @@ async def ai_chat(
 
         return AIChatResponse(
             response=explanation,
-            tool_ids=[r.tool_id for r in results]
+            tool_ids=[r.tool_id for r in results],
+            tools=results
         )
 
 

@@ -339,19 +339,23 @@ class RAGService:
         # 提取搜索关键词
         keywords = query.lower().split()
 
-        # 构建模糊匹配查询
+        # 构建模糊匹配查询 (使用参数化查询防止SQL注入)
         where_clauses = ["t.status = 'approved'"]
+        params = {}
 
-        for kw in keywords:
+        for i, kw in enumerate(keywords):
+            param_key = f"kw{i}"
+            params[param_key] = f"%{kw}%"
             where_clauses.append(f"""
-                (LOWER(tt_en.name) LIKE '%{kw}%'
-                 OR LOWER(tt_en.description) LIKE '%{kw}%'
-                 OR LOWER(tt_zh.name) LIKE '%{kw}%'
-                 OR LOWER(tt_zh.description) LIKE '%{kw}%')
+                (LOWER(tt_en.name) LIKE :{param_key}
+                 OR LOWER(tt_en.description) LIKE :{param_key}
+                 OR LOWER(tt_zh.name) LIKE :{param_key}
+                 OR LOWER(tt_zh.description) LIKE :{param_key})
             """)
 
         if category_id:
-            where_clauses.append(f"t.category_id = {category_id}")
+            where_clauses.append("t.category_id = :category_id")
+            params["category_id"] = category_id
 
         sql = f"""
             SELECT
@@ -373,10 +377,11 @@ class RAGService:
             LEFT JOIN categories c ON t.category_id = c.id
             WHERE {' AND '.join(where_clauses)}
             ORDER BY t.github_stars DESC
-            LIMIT {top_k}
+            LIMIT :limit
         """
+        params["limit"] = top_k
 
-        result = await db.execute(text(sql))
+        result = await db.execute(text(sql), params)
         rows = result.all()
 
         return [
@@ -652,10 +657,10 @@ class VectorIndexManager:
 # 简单缓存实现
 # =====================================================
 class SimpleCache:
-    """简单的内存缓存"""
+    """简单的内存缓存 (带TTL过期)"""
 
     def __init__(self, ttl: int = 300):
-        self.cache = {}
+        self.cache = {}  # {key: (value, timestamp)}
         self.ttl = ttl  # 秒
 
     def _make_key(self, query: str, filters: dict = None):
@@ -664,13 +669,25 @@ class SimpleCache:
             key += "_" + str(sorted(filters.items()))
         return key
 
+    def _is_expired(self, timestamp: float) -> bool:
+        import time
+        return time.time() - timestamp > self.ttl
+
     async def get(self, query: str, filters: dict = None):
         key = self._make_key(query, filters)
-        return self.cache.get(key)
+        entry = self.cache.get(key)
+        if entry is None:
+            return None
+        value, timestamp = entry
+        if self._is_expired(timestamp):
+            del self.cache[key]
+            return None
+        return value
 
     async def set(self, query: str, value, filters: dict = None):
+        import time
         key = self._make_key(query, filters)
-        self.cache[key] = value
+        self.cache[key] = (value, time.time())
 
     async def clear(self):
         self.cache = {}

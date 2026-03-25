@@ -193,18 +193,19 @@ class CSDNCrawlerService:
                 "error": f"Error: {str(e)}"
             }
 
-    async def search_and_get_best_tutorial(self, tool_name: str) -> Optional[Dict[str, str]]:
+    async def search_and_get_best_tutorial(self, tool_name: str, search_type: str = "install") -> Optional[Dict[str, str]]:
         """
         搜索并获取最佳教程
 
         Args:
             tool_name: 工具名称
+            search_type: 搜索类型 "install"(安装) 或 "usage"(使用)
 
         Returns:
             {title, url, content, description} or None
         """
         # 搜索教程
-        search_results = await self.search_tutorials(tool_name)
+        search_results = await self.search_tutorials(tool_name, search_type=search_type)
 
         if not search_results:
             return None
@@ -257,46 +258,6 @@ class CSDNCrawlerService:
         result["usage"] = usage_result
 
         return result
-
-    async def search_and_get_best_tutorial(self, tool_name: str, search_type: str = "install") -> Optional[Dict[str, str]]:
-        """
-        搜索并获取最佳教程
-
-        Args:
-            tool_name: 工具名称
-            search_type: 搜索类型 "install"(安装) 或 "usage"(使用)
-
-        Returns:
-            {title, url, content, description} or None
-        """
-        # 搜索教程
-        search_results = await self.search_tutorials(tool_name, search_type=search_type)
-
-        if not search_results:
-            return None
-
-        # 获取第一个结果的详细内容
-        best_result = search_results[0]
-        content = await self.get_article_content(best_result["url"])
-
-        if content.get("error") or not content.get("content"):
-            # 如果获取失败，返回搜索结果的基本信息
-            return {
-                "title": best_result["title"],
-                "url": best_result["url"],
-                "content": best_result.get("description", ""),
-                "description": best_result.get("description", "")
-            }
-
-        return {
-            "title": content.get("title") or best_result["title"],
-            "url": best_result["url"],
-            "content": content.get("content", ""),
-            "description": best_result.get("description", ""),
-            "author": content.get("author"),
-            "publish_date": content.get("publish_date"),
-            "tags": content.get("tags", [])
-        }
 
 
 # 单例实例

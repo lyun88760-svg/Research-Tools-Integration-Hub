@@ -1,5 +1,5 @@
 import axios from 'axios';
-import type { Tool, Category, Comment, User, UITranslation, ToolSearchParams, PaginatedResponse, ToolUrlMapping } from '@/types';
+import type { Tool, Category, Comment, User, UITranslation, ToolSearchParams, PaginatedResponse, ToolUrlMapping, CommentsResponse } from '@/types';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -119,7 +119,7 @@ export const categoriesApi = {
 // Comments API
 export const commentsApi = {
   list: (toolId: number) =>
-    api.get<Comment[]>(`/api/tools/${toolId}/comments`),
+    api.get<CommentsResponse>(`/api/tools/${toolId}/comments`),
 
   create: (toolId: number, data: { content: string; rating: number; parent_id?: number }) =>
     api.post<Comment>(`/api/tools/${toolId}/comments`, data),
@@ -161,7 +161,7 @@ export const ragApi = {
     api.post<{ results: Tool[] }>('/api/rag/search', { query }),
 
   chat: (message: string, history?: { role: string; content: string }[]) =>
-    api.post<{ response: string; sources: Tool[] }>('/api/rag/chat', { message, history }),
+    api.post<{ response: string; tool_ids: number[]; tools: Tool[] }>('/api/rag/chat', { message, history }),
 
   suggestions: () =>
     api.get<string[]>('/api/rag/suggestions'),

@@ -51,7 +51,7 @@ export function AIChat() {
       addMessage({
         role: 'assistant',
         content: response.data.response,
-        sources: response.data.sources,
+        sources: response.data.tools,
       });
     } catch (error) {
       addMessage({

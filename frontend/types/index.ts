@@ -88,6 +88,11 @@ export interface Comment {
   is_approved: boolean;
 }
 
+export interface CommentsResponse {
+  comments: Comment[];
+  total: number;
+}
+
 // UI Translation types
 export interface UITranslation {
   id: number;
