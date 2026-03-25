@@ -67,3 +67,13 @@ body {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
+
+/* ThinkingChain component */
+.thinking-chain summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.thinking-chain summary::-webkit-details-marker {
+  display: none;
+}
