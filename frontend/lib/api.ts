@@ -1,7 +1,7 @@
 import axios from 'axios';
 import type { Tool, Category, Comment, User, UITranslation, ToolSearchParams, PaginatedResponse, ToolUrlMapping, CommentsResponse } from '@/types';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001';
 
 // Create axios instance
 const api = axios.create({
