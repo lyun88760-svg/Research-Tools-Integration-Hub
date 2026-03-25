@@ -8,6 +8,8 @@ import { Card } from '@/components/ui/Card';
 import { useChatStore } from '@/lib/store';
 import { useTranslation } from '@/hooks/useTranslation';
 import { ragApi } from '@/lib/api';
+import { ThinkingChain } from './ThinkingChain';
+import { MessageRenderer } from './MessageRenderer';
 import Link from 'next/link';
 import type { Tool } from '@/types';
 
@@ -22,7 +24,7 @@ export function AIChat() {
   const [input, setInput] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const { messages, addMessage, isLoading, setLoading, clear } = useChatStore();
+  const { messages, addMessage, updateMessage, isLoading, setLoading, clear, thinkingSteps, addThinkingStep, clearThinkingSteps } = useChatStore();
   const { t } = useTranslation();
 
   const scrollToBottom = () => {
@@ -38,21 +40,65 @@ export function AIChat() {
 
     const userMessage = input.trim();
     setInput('');
-    addMessage({ role: 'user', content: userMessage });
+    const msgId = addMessage({ role: 'user', content: userMessage });
     setLoading(true);
+    clearThinkingSteps();
 
     try {
-      const history = messages.map((m) => ({
-        role: m.role,
-        content: m.content,
-      }));
-
-      const response = await ragApi.chat(userMessage, history);
-      addMessage({
-        role: 'assistant',
-        content: response.data.response,
-        sources: response.data.tools,
+      const response = await fetch('/api/rag/chat/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: userMessage }),
       });
+
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+      let currentEvent = '';
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          if (line.startsWith('event:')) {
+            currentEvent = line.slice(6).trim();
+          } else if (line.startsWith('data:')) {
+            const data = JSON.parse(line.slice(5).trim());
+
+            if (currentEvent === 'thinking' || data.step) {
+              const step = data.step ? data : { step: data.type, content: data.content };
+              addThinkingStep(step);
+              updateMessage(msgId, (prev) => ({
+                ...prev,
+                thinking: [...(prev.thinking || []), step]
+              }));
+            }
+            if (currentEvent === 'tools' || data.tools) {
+              updateMessage(msgId, (prev) => ({
+                ...prev,
+                sources: data.tools
+              }));
+            }
+            if (currentEvent === 'message' || data.content) {
+              updateMessage(msgId, (prev) => ({
+                ...prev,
+                content: prev.content + data.content
+              }));
+            }
+          }
+          if (currentEvent === 'done') {
+            updateMessage(msgId, (prev) => ({
+              ...prev,
+              isStreaming: false
+            }));
+          }
+        }
+      }
     } catch (error) {
       addMessage({
         role: 'assistant',
@@ -135,7 +181,15 @@ export function AIChat() {
                       : 'bg-slate-100 text-slate-900'
                   }`}
                 >
-                  <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                  {msg.role === 'assistant' && (
+                    <ThinkingChain steps={msg.thinking || []} isStreaming={msg.isStreaming} />
+                  )}
+
+                  {msg.role === 'user' ? (
+                    <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                  ) : (
+                    <MessageRenderer content={msg.content} isStreaming={msg.isStreaming} />
+                  )}
 
                   {/* Sources */}
                   {msg.sources && msg.sources.length > 0 && (

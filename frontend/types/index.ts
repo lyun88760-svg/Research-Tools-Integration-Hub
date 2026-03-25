@@ -135,3 +135,9 @@ export interface ToolUrlMapping {
   last_updated?: string;
   created_at: string;
 }
+
+// Thinking Chain types
+export interface ThinkingStep {
+  step: 'retrieval' | 'analysis' | 'reasoning' | 'conclusion';
+  content: string;
+}

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { User, Tool, Comment } from '@/types';
+import type { User, Tool, Comment, ThinkingStep } from '@/types';
 
 // Auth Store
 interface AuthState {
@@ -74,34 +74,55 @@ interface Message {
   content: string;
   sources?: Tool[];
   timestamp: number;
+  isStreaming?: boolean;
+  thinking?: ThinkingStep[];
 }
 
 interface ChatState {
   messages: Message[];
   isLoading: boolean;
-  addMessage: (message: Omit<Message, 'id' | 'timestamp'>) => void;
+  thinkingSteps: ThinkingStep[];
+  addMessage: (message: Omit<Message, 'id' | 'timestamp'>) => string;
+  updateMessage: (id: string, updater: (prev: Message) => Message) => void;
   clear: () => void;
   setLoading: (loading: boolean) => void;
+  addThinkingStep: (step: ThinkingStep) => void;
+  clearThinkingSteps: () => void;
 }
 
 export const useChatStore = create<ChatState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       messages: [],
       isLoading: false,
-      addMessage: (message) =>
+      thinkingSteps: [],
+      addMessage: (message) => {
+        const id = `msg-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
         set((state) => ({
           messages: [
             ...state.messages,
             {
               ...message,
-              id: `msg-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+              id,
               timestamp: Date.now(),
             },
           ],
+        }));
+        return id;
+      },
+      updateMessage: (id, updater) =>
+        set((state) => ({
+          messages: state.messages.map((msg) =>
+            msg.id === id ? updater(msg) : msg
+          ),
         })),
-      clear: () => set({ messages: [] }),
+      clear: () => set({ messages: [], thinkingSteps: [] }),
       setLoading: (isLoading) => set({ isLoading }),
+      addThinkingStep: (step) =>
+        set((state) => ({
+          thinkingSteps: [...state.thinkingSteps, step],
+        })),
+      clearThinkingSteps: () => set({ thinkingSteps: [] }),
     }),
     {
       name: 'chat-storage',
