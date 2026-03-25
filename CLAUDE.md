@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 | Layer | Technology |
 |-------|------------|
-| Frontend | Next.js 16.2.0 (App Router), React 19.2.4, Tailwind CSS, Shadcn UI, Zustand |
+| Frontend | Next.js 14 (App Router), React 19, Tailwind CSS, Shadcn UI, Zustand |
 | Backend | FastAPI (Python 3.13), SQLAlchemy (async) |
 | Database | SQLite + sqlite-vec (向量存储) + Redis (缓存/榜单) |
 | Search | Meilisearch (毫秒级模糊搜索) |
@@ -27,20 +27,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ---
 
-## Important: Next.js Version
-
-**This project uses Next.js 16.** Before writing any frontend code, read `node_modules/next/dist/docs/` for current API conventions. APIs, conventions, and file structure may differ from training data.
-
----
-
 ## Commands
 
 ### Backend
 ```bash
 cd backend
 pip install -r requirements.txt
-python -m app.main                    # or: uvicorn app.main:app --reload --port 8000
-curl -X POST http://localhost:8000/init-db   # Initialize database
+python -m app.main                    # or: uvicorn app.main:app --reload --port 8001
+curl -X POST http://localhost:8001/init-db   # Initialize database
 python scripts/insert_test_data.py    # Add test data
 ```
 
@@ -153,6 +147,7 @@ lib/
 | `categories` | 二级学科分类体系 |
 | `comments` | 评分、评论、楼中楼回复 (parent_id) |
 | `ui_translations` | UI i18n by section |
+| `system_settings` | System configuration (API keys stored here, not in .env) |
 
 ---
 
