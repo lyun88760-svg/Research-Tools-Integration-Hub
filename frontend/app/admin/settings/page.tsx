@@ -200,6 +200,90 @@ export default function SettingsPage() {
             </div>
           </div>
 
+          {/* AI 模型设置 */}
+          <div className="bg-white rounded-2xl border border-slate-100 p-6 md:col-span-2">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 bg-gradient-to-r from-emerald-500 to-teal-600 rounded-xl flex items-center justify-center">
+                <Bot className="w-5 h-5 text-white" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-slate-900">AI 模型设置</h3>
+                <p className="text-sm text-slate-500">配置大模型提供商</p>
+              </div>
+            </div>
+            <div className="grid gap-4">
+              {/* Provider 选择 */}
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  AI 提供商
+                </label>
+                <select
+                  value={settings['LLM_PROVIDER'] || 'deepseek'}
+                  onChange={(e) => updateSetting('LLM_PROVIDER', e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                >
+                  <option value="deepseek">DeepSeek</option>
+                  <option value="openai">OpenAI</option>
+                  <option value="zhipu">智谱 (GLM)</option>
+                </select>
+              </div>
+
+              {/* API Key */}
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  API Key
+                </label>
+                <div className="relative">
+                  <input
+                    type={showApiKey ? 'text' : 'password'}
+                    value={settings['LLM_API_KEY'] || ''}
+                    onChange={(e) => updateSetting('LLM_API_KEY', e.target.value)}
+                    placeholder="输入 API Key"
+                    className="w-full px-3 py-2 pr-10 border border-slate-200 rounded-lg text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowApiKey(!showApiKey)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600"
+                  >
+                    {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {/* Model */}
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  模型名称
+                </label>
+                <input
+                  type="text"
+                  value={settings['LLM_MODEL'] || ''}
+                  onChange={(e) => updateSetting('LLM_MODEL', e.target.value)}
+                  placeholder="如: deepseek-chat, gpt-4, glm-4"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                />
+                <p className="text-xs text-slate-500 mt-1">
+                  DeepSeek: deepseek-chat / OpenAI: gpt-4 / 智谱: glm-4
+                </p>
+              </div>
+
+              {/* API Base (optional) */}
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  API 地址 (可选)
+                </label>
+                <input
+                  type="text"
+                  value={settings['LLM_API_BASE'] || ''}
+                  onChange={(e) => updateSetting('LLM_API_BASE', e.target.value)}
+                  placeholder="如: https://api.deepseek.com/v1"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                />
+              </div>
+            </div>
+          </div>
+
           {/* Site Settings */}
           <div className="bg-white rounded-2xl border border-slate-100 p-6">
             <div className="flex items-center gap-3 mb-4">
