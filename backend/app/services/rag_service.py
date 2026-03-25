@@ -315,7 +315,6 @@ class RAGService:
                 )
                 for r in results
             ]
-
         except Exception as e:
             print(f"RAG search error: {e}")
             # 回退到关键词搜索
