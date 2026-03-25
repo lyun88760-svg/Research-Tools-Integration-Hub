@@ -6,7 +6,7 @@ import asyncio
 import json
 from fastapi import APIRouter, HTTPException, Query, Depends
 from fastapi.responses import StreamingResponse
-from typing import Optional, List
+from typing import Optional, List, Dict
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -15,8 +15,10 @@ from app.services.rag_service import (
     SearchResult,
     RecommendationRequest,
     RecommendationResponse,
-    recommendation_cache
+    recommendation_cache,
+    get_setting_from_db as rag_get_setting_from_db
 )
+from app.services.llm_service import LLMService
 from app.core.config import settings
 from app.db.database import async_session_maker
 from app.models.system import SystemSetting
@@ -31,6 +33,24 @@ async def get_api_key_from_db() -> Optional[str]:
         result = await db.execute(stmt)
         setting = result.scalar_one_or_none()
         return setting.value if setting else None
+
+
+async def get_llm_config_from_db() -> Dict:
+    """从数据库获取 LLM 配置"""
+    provider = await rag_get_setting_from_db("LLM_PROVIDER") or "deepseek"
+    api_key = await rag_get_setting_from_db("LLM_API_KEY")
+    if not api_key:
+        api_key = await get_api_key_from_db()
+    if not api_key:
+        api_key = settings.OPENAI_API_KEY
+    api_base = await rag_get_setting_from_db("LLM_API_BASE")
+    model = await rag_get_setting_from_db("LLM_MODEL")
+    return {
+        "provider_type": provider,
+        "api_key": api_key,
+        "api_base": api_base,
+        "default_model": model
+    }
 
 
 # =====================================================
@@ -261,37 +281,66 @@ async def ai_chat_stream(
     - **message**: 用户消息
     - **tool_ids**: 可选，指定参考的工具ID列表
     """
-    api_key = await get_api_key_from_db()
-    if not api_key:
-        api_key = settings.OPENAI_API_KEY
-    if not api_key:
-        raise HTTPException(
-            status_code=503,
-            detail="AI chat not configured. Please set OpenAI API Key in Admin > Settings > AI Settings"
-        )
-
-    # 搜索相关工具
-    async with async_session_maker() as db:
-        results = await rag_service.search_tools(
-            query=request.message,
-            top_k=5,
-            db=db
-        )
-
-        # 获取工具 ID 列表
-        tool_ids = [r.tool_id for r in results]
-
     async def generate():
         """生成 SSE 流式响应"""
-        # 首先发送工具 ID
-        yield f"data: {json.dumps({'type': 'tool_ids', 'data': tool_ids})}\n\n"
+        # 1. 发送思考状态 - 检索中
+        yield f"event: thinking\ndata: {json.dumps({'step': 'retrieval', 'content': '正在检索相关工具...'})}\n\n"
 
-        # 流式发送回复内容
-        async for chunk in rag_service.stream_chat_response(request.message, results):
-            yield f"data: {json.dumps({'type': 'content', 'data': chunk})}\n\n"
+        # 2. 执行检索
+        async with async_session_maker() as db:
+            results = await rag_service.search_tools(
+                query=request.message,
+                top_k=5,
+                db=db
+            )
 
-        # 发送完成信号
-        yield f"data: {json.dumps({'type': 'done'})}\n\n"
+        # 3. 发送工具列表
+        tools_data = [r.model_dump() for r in results]
+        yield f"event: tools\ndata: {json.dumps({'tools': tools_data})}\n\n"
+
+        # 4. 检查 API Key
+        config = await get_llm_config_from_db()
+        if not config.get("api_key"):
+            # 无 API key 时使用简单回复
+            yield f"event: thinking\ndata: {json.dumps({'step': 'reasoning', 'content': '正在生成回复...'})}\n\n"
+            simple_response = rag_service._generate_simple_recommendation(request.message, results)
+            for char in simple_response:
+                yield f"event: message\ndata: {json.dumps({'content': char})}\n\n"
+                await asyncio.sleep(0.02)
+            yield f"event: done\ndata: {json.dumps({})}\n\n"
+            return
+
+        # 5. 发送思考状态 - 生成回复
+        yield f"event: thinking\ndata: {json.dumps({'step': 'reasoning', 'content': '正在分析需求...'})}\n\n"
+
+        # 6. 获取 LLM 配置并调用
+        try:
+            llm_service = LLMService(**config)
+
+            # 构建上下文
+            context = [
+                f"- {t.tool_name}: {t.description}"
+                for t in results
+            ]
+
+            # 流式生成回复
+            async for chunk in llm_service.chat_with_context(
+                request.message,
+                context,
+                system_prompt="You are a helpful research tools recommendation assistant."
+            ):
+                yield f"event: message\ndata: {json.dumps({'content': chunk})}\n\n"
+
+        except Exception as e:
+            print(f"LLM streaming error: {e}")
+            # 回退到简单回复
+            simple_response = rag_service._generate_simple_recommendation(request.message, results)
+            for char in simple_response:
+                yield f"event: message\ndata: {json.dumps({'content': char})}\n\n"
+                await asyncio.sleep(0.02)
+
+        # 7. 完成
+        yield f"event: done\ndata: {json.dumps({})}\n\n"
 
     return StreamingResponse(
         generate(),
