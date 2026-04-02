@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     SQLite_DB_PATH: str = str(Path(__file__).parent.parent.parent / "data" / "research_tools.db")
 
     # Redis (optional, for caching)
-    REDIS_URL: str = "redis:# localhost:6379/0"
+    REDIS_URL: str = "redis://localhost:6379/0"
 
     # Security
     SECRET_KEY: str = "your-secret-key-change-in-production"

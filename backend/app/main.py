@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.core.config import settings
+from app.core.config import settings as app_settings
 from app.db.database import init_db, async_session_maker
 from app.services.github_sync_service import scheduler_manager
 
@@ -18,7 +18,7 @@ from app.services.github_sync_service import scheduler_manager
 async def lifespan(app: FastAPI):
     """应用生命周期"""
     # 启动时
-    print(f"Starting {settings.APP_NAME}...")
+    print(f"Starting {app_settings.APP_NAME}...")
 
     # 初始化数据库
     await init_db()
@@ -40,10 +40,10 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title=settings.APP_NAME,
+    title=app_settings.APP_NAME,
     description="科研工具导航与分发平台 API (SQLite + sqlite-vec)",
     version="1.0.0",
-    debug=settings.DEBUG,
+    debug=app_settings.DEBUG,
     lifespan=lifespan
 )
 
@@ -81,7 +81,7 @@ include_routers()
 @app.get("/")
 async def root():
     return {
-        "name": settings.APP_NAME,
+        "name": app_settings.APP_NAME,
         "version": "1.0.0",
         "status": "running",
         "database": "SQLite"

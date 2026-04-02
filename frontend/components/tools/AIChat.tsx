@@ -52,6 +52,9 @@ export function AIChat() {
       });
 
       const reader = response.body?.getReader();
+      if (!reader) {
+        throw new Error('Response body is not readable');
+      }
       const decoder = new TextDecoder();
       let currentEvent = '';
       let buffer = '';
