@@ -254,10 +254,11 @@ async def ai_chat(
             db=db
         )
 
-        # 生成对话响应
+        # 生成对话响应（注入平台知识）
         explanation = await rag_service.generate_recommendation_text(
             request.message,
-            results
+            results,
+            db=db
         )
 
         return AIChatResponse(
@@ -286,13 +287,15 @@ async def ai_chat_stream(
         # 1. 发送思考状态 - 检索中
         yield f"event: thinking\ndata: {json.dumps({'step': 'retrieval', 'content': '正在检索相关工具...'})}\n\n"
 
-        # 2. 执行检索
+        # 2. 执行检索和获取平台知识
         async with async_session_maker() as db:
             results = await rag_service.search_tools(
                 query=request.message,
                 top_k=5,
                 db=db
             )
+            # 获取平台知识作为上下文
+            platform_knowledge = await rag_service.build_platform_knowledge(db)
 
         # 3. 发送工具列表
         tools_data = [r.model_dump() for r in results]
@@ -317,17 +320,46 @@ async def ai_chat_stream(
         try:
             llm_service = LLMService(**config)
 
-            # 构建上下文
-            context = [
+            # 构建上下文（包含平台知识和搜索结果）
+            results_context = "\n".join([
                 f"- {t.tool_name}: {t.description}"
                 for t in results
-            ]
+            ])
+
+            if platform_knowledge:
+                system_prompt = f"""You are a helpful research tools recommendation assistant for a Chinese computer science research tools platform.
+
+Here is the complete knowledge base of our platform:
+
+{platform_knowledge}
+
+---
+
+Based on the user's request, recommend the most relevant tools from the collection above."""
+                user_prompt = f"""User question: {request.message}
+
+The following tools are most relevant to this query:
+
+{results_context}
+
+Please provide a recommendation explanation. If the query is in Chinese, respond in Chinese."""
+            else:
+                system_prompt = "You are a helpful research tools recommendation assistant."
+                user_prompt = f"""Based on the user's request: "{request.message}"
+
+The following tools from our research tools collection are recommended:
+
+{results_context}
+
+Please provide a brief recommendation explanation in natural language."""
 
             # 流式生成回复
-            async for chunk in llm_service.chat_with_context(
-                request.message,
-                context,
-                system_prompt="You are a helpful research tools recommendation assistant."
+            async for chunk in llm_service.chat(
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt}
+                ],
+                stream=True
             ):
                 yield f"event: message\ndata: {json.dumps({'content': chunk})}\n\n"
 

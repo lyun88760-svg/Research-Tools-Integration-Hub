@@ -1,18 +1,14 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { SearchModal } from '@/components/tools/SearchModal';
-import { AIChatV2 } from '@/components/tools/AIChatV2';
-import { Send, Bot, User, Sparkles, MessageSquare, Wand2, GitCompare, ThumbsUp, ThumbsDown, Copy, Check, Loader2 } from 'lucide-react';
+import { Send, Bot, User, Sparkles, Wand2, GitCompare, MessageSquare, ThumbsUp, ThumbsDown, Copy, Check, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { useChatStore } from '@/lib/store';
-import { ragApi } from '@/lib/api';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
-import type { Tool } from '@/types';
 
 const capabilities = [
   {
@@ -44,12 +40,26 @@ const exampleQuestions = [
   '推荐机器学习可解释性工具',
 ];
 
+interface Source {
+  tool_id: number;
+  tool_name: string;
+  tool_name_zh?: string;
+  description?: string;
+}
+
+interface Message {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  sources?: Source[];
+}
+
 export default function ChatPage() {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const { messages, addMessage, clear } = useChatStore();
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -58,36 +68,6 @@ export default function ChatPage() {
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
-
-  const handleSend = async () => {
-    if (!input.trim() || isLoading) return;
-
-    const userMessage = input.trim();
-    setInput('');
-    addMessage({ role: 'user', content: userMessage });
-    setIsLoading(true);
-
-    try {
-      const history = messages.map((m) => ({
-        role: m.role,
-        content: m.content,
-      }));
-
-      const response = await ragApi.chat(userMessage, history);
-      addMessage({
-        role: 'assistant',
-        content: response.data.response,
-        sources: response.data.tools,
-      });
-    } catch (error) {
-      addMessage({
-        role: 'assistant',
-        content: '抱歉，AI 服务暂时不可用。请稍后再试或尝试其他问题。',
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const handleSuggestion = (question: string) => {
     setInput(question);
@@ -102,6 +82,99 @@ export default function ChatPage() {
   const handleRating = (msgId: string, isGood: boolean) => {
     console.log('Rating:', msgId, isGood);
   };
+
+  const handleSend = useCallback(async () => {
+    if (!input.trim() || isLoading) return;
+
+    const userMessage = input.trim();
+    setInput('');
+    setIsLoading(true);
+
+    // Add user message
+    const userMsg: Message = {
+      id: `user-${Date.now()}`,
+      role: 'user',
+      content: userMessage,
+    };
+    setMessages(prev => [...prev, userMsg]);
+
+    // Add empty assistant message
+    const assistantMsgId = `assistant-${Date.now()}`;
+    let fullContent = '';
+    let sources: Source[] = [];
+
+    setMessages(prev => [...prev, {
+      id: assistantMsgId,
+      role: 'assistant',
+      content: '',
+    }]);
+
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001';
+      const response = await fetch(`${apiUrl}/api/rag/chat/stream`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: userMessage }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Request failed');
+      }
+
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+
+      if (!reader) throw new Error('No reader');
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value);
+        const lines = chunk.split('\n');
+
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          if (line.startsWith('event: ')) {
+            const eventType = line.slice(7);
+            const dataLine = lines[i + 1];
+            if (dataLine?.startsWith('data: ')) {
+              try {
+                const data = JSON.parse(dataLine.slice(6));
+
+                if (eventType === 'tools' && data.tools) {
+                  sources = data.tools;
+                  setMessages(prev => prev.map(msg =>
+                    msg.id === assistantMsgId
+                      ? { ...msg, sources }
+                      : msg
+                  ));
+                } else if (eventType === 'message' && data.content) {
+                  fullContent += data.content;
+                  setMessages(prev => prev.map(msg =>
+                    msg.id === assistantMsgId
+                      ? { ...msg, content: fullContent }
+                      : msg
+                  ));
+                }
+              } catch (e) {
+                // Skip malformed JSON
+              }
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error('Chat error:', error);
+      setMessages(prev => prev.map(msg =>
+        msg.id === assistantMsgId
+          ? { ...msg, content: '抱歉，AI 服务暂时不可用。请稍后再试。' }
+          : msg
+      ));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [input, isLoading]);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -195,20 +268,20 @@ export default function ChatPage() {
                       <div className="mt-3 pt-3 border-t border-slate-200">
                         <p className="text-xs text-slate-500 mb-2">推荐工具</p>
                         <div className="space-y-2">
-                          {msg.sources.slice(0, 3).map((tool: Tool) => (
+                          {msg.sources.slice(0, 3).map((tool) => (
                             <Link
-                              key={tool.id}
-                              href={`/tools/${tool.id}`}
+                              key={tool.tool_id}
+                              href={`/tools/${tool.tool_id}`}
                               className="flex items-center gap-2 p-2 bg-white rounded-lg hover:bg-slate-50 transition-colors"
                             >
                               <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-cyan-400 rounded-lg flex items-center justify-center">
                                 <span className="text-white text-xs font-bold">
-                                  {(tool.name || tool.name_en || tool.name_zh || 'T').charAt(0)}
+                                  {(tool.tool_name || tool.tool_name_zh || 'T').charAt(0)}
                                 </span>
                               </div>
                               <div className="flex-1 min-w-0">
                                 <p className="text-sm font-medium text-slate-900 truncate">
-                                  {tool.name || tool.name_en || tool.name_zh}
+                                  {tool.tool_name || tool.tool_name_zh}
                                 </p>
                                 {tool.description && (
                                   <p className="text-xs text-slate-500 truncate">
@@ -316,7 +389,7 @@ export default function ChatPage() {
               <span>AI 可能会产生不准确的信息，请谨慎参考</span>
               {messages.length > 0 && (
                 <button
-                  onClick={clear}
+                  onClick={() => setMessages([])}
                   className="hover:text-slate-600 transition-colors"
                 >
                   清除对话
@@ -328,7 +401,6 @@ export default function ChatPage() {
       </main>
 
       <Footer />
-      <AIChatV2 />
     </div>
   );
 }

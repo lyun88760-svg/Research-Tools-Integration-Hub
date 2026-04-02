@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     # Redis (optional, for caching)
     REDIS_URL: str = "redis://localhost:6379/0"
 
+    # Meilisearch (for full-text search)
+    MEILISEARCH_URL: str = "http://localhost:7700"
+    MEILISEARCH_KEY: str = ""
+
     # Security
     SECRET_KEY: str = "your-secret-key-change-in-production"
     ALGORITHM: str = "HS256"

@@ -151,6 +151,8 @@ export default function ToolDetailPage() {
   const isFavorite = tool ? ids.includes(tool.id) : false;
 
   useEffect(() => {
+    if (!toolId || isNaN(toolId)) return;
+
     const fetchTool = async () => {
       setIsLoading(true);
       try {

@@ -257,6 +257,67 @@ class RAGService:
             openai_api_base=api_base
         )
 
+    async def build_platform_knowledge(self, db: AsyncSession) -> str:
+        """
+        构建平台知识库上下文
+
+        从数据库读取所有工具、分类和评分信息，
+        构建供 LLM 使用的背景知识。
+        """
+        # 使用原生 SQL 避免循环导入
+        from sqlalchemy import text
+
+        # 获取所有分类
+        categories_result = await db.execute(text("""
+            SELECT id, name_en, name_zh FROM categories
+        """))
+        categories = categories_result.fetchall()
+        category_map = {c.id: (c.name_en, c.name_zh) for c in categories}
+
+        # 获取所有工具及其翻译和评分
+        tools_result = await db.execute(text("""
+            SELECT
+                t.id,
+                t.github_stars,
+                t.current_version,
+                t.rating_sum,
+                t.rating_count,
+                t.status,
+                tt.name as name_en,
+                tt.description as desc_en
+            FROM tools t
+            LEFT JOIN tool_translations tt ON t.id = tt.tool_id AND tt.locale = 'en'
+            WHERE t.status = 'approved'
+        """))
+        tools_data = tools_result.fetchall()
+
+        # 构建知识库文本
+        knowledge_parts = ["# 科研工具平台知识库\n"]
+
+        # 添加分类信息
+        knowledge_parts.append("## 工具分类 (Categories):\n")
+        for cat in categories:
+            knowledge_parts.append(f"- {cat.name_en} / {cat.name_zh} (ID: {cat.id})")
+        knowledge_parts.append("")
+
+        # 添加工具列表
+        knowledge_parts.append("## 工具列表 (Tools):\n")
+        for tool in tools_data:
+            if tool.rating_count and tool.rating_count > 0:
+                avg_rating = tool.rating_sum / tool.rating_count
+                rating = f"{avg_rating:.1f}/5 ({tool.rating_count} ratings)"
+            else:
+                rating = "No ratings yet"
+            knowledge_parts.append(
+                f"- **{tool.name_en or 'N/A'}** (ID: {tool.id}) | "
+                f"{rating} | "
+                f"GitHub Stars: {tool.github_stars or 0} | "
+                f"版本: {tool.current_version or 'N/A'} | "
+                f"描述: {tool.desc_en or 'N/A'}"
+            )
+
+        return "\n".join(knowledge_parts)
+
     async def search_tools(
         self,
         query: str,
@@ -404,29 +465,53 @@ class RAGService:
     async def generate_recommendation_text(
         self,
         query: str,
-        tools: List[SearchResult]
+        tools: List[SearchResult],
+        db: Optional[AsyncSession] = None
     ) -> str:
         """
         生成推荐文本
         """
         api_key, api_base = await self._get_openai_config()
-        if not api_key or not tools:
+        if not api_key:
             return self._generate_simple_recommendation(query, tools)
 
         try:
             import openai
 
-            # 构建上下文
-            context = "\n\n".join([
+            # 获取平台知识作为上下文
+            platform_knowledge = ""
+            if db:
+                platform_knowledge = await self.build_platform_knowledge(db)
+
+            # 构建搜索结果上下文
+            results_context = "\n\n".join([
                 f"- {t.tool_name}: {t.description}"
                 for t in tools
             ])
 
-            prompt = f"""Based on the user's request: "{query}"
+            # 构建完整提示
+            if platform_knowledge:
+                prompt = f"""You are a helpful research tools recommendation assistant for a Chinese computer science research tools platform.
+
+Here is the complete knowledge base of our platform:
+
+{platform_knowledge}
+
+---
+
+Based on the user's request: "{query}"
+
+The following tools from our collection are most relevant to this query:
+
+{results_context}
+
+Please provide a recommendation explanation in natural language. If the query is in Chinese, respond in Chinese. Highlight which tools best match the user's needs and explain why. Be specific about the use cases and strengths of each recommended tool."""
+            else:
+                prompt = f"""Based on the user's request: "{query}"
 
 The following tools from our research tools collection are recommended:
 
-{context}
+{results_context}
 
 Please provide a brief recommendation explanation in natural language, highlighting which tools best match the user's needs and why. Keep it concise (2-3 sentences)."""
 
@@ -437,7 +522,7 @@ Please provide a brief recommendation explanation in natural language, highlight
                     {"role": "system", "content": "You are a helpful research tools recommendation assistant."},
                     {"role": "user", "content": prompt}
                 ],
-                max_tokens=200,
+                max_tokens=300,
                 temperature=0.7
             )
 

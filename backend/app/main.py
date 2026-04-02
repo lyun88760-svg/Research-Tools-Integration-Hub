@@ -12,6 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings as app_settings
 from app.db.database import init_db, async_session_maker
 from app.services.github_sync_service import scheduler_manager
+from app.services.redis_service import redis_service
+from app.services.meilisearch_service import meilisearch_service
 
 
 @asynccontextmanager
@@ -22,6 +24,18 @@ async def lifespan(app: FastAPI):
 
     # 初始化数据库
     await init_db()
+
+    # 初始化 Redis
+    try:
+        await redis_service.initialize()
+    except Exception as e:
+        print(f"[WARN] Redis initialization failed: {e}")
+
+    # 初始化 Meilisearch
+    try:
+        await meilisearch_service.initialize()
+    except Exception as e:
+        print(f"[WARN] Meilisearch initialization failed: {e}")
 
     # 启动 GitHub 同步调度器
     try:
@@ -37,6 +51,12 @@ async def lifespan(app: FastAPI):
         await scheduler_manager.stop()
     except Exception as e:
         print(f"[WARN] Scheduler stop failed: {e}")
+
+    # 关闭 Redis
+    try:
+        await redis_service.close()
+    except Exception as e:
+        print(f"[WARN] Redis close failed: {e}")
 
 
 app = FastAPI(
@@ -62,7 +82,7 @@ app.add_middleware(
 # =====================================================
 def include_routers():
     """注册所有路由"""
-    from app.api import auth, tools, rag, crawler, github, tools_admin, translations, comments, settings
+    from app.api import auth, tools, rag, crawler, github, tools_admin, translations, comments, settings, ranking
 
     app.include_router(auth.router)
     app.include_router(tools.router)
@@ -73,6 +93,7 @@ def include_routers():
     app.include_router(translations.router)
     app.include_router(comments.router)
     app.include_router(settings.router)
+    app.include_router(ranking.router)
 
 
 include_routers()
