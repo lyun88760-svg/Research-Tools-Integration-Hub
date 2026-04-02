@@ -1,6 +1,6 @@
 """
 科研助手-工具集成平台 - FastAPI 后端主入口
-SQLite + sqlite-vec 版本
+SQLite + sqlite-vec + Redis + Meilisearch 版本
 """
 
 import asyncio
@@ -14,6 +14,9 @@ from app.db.database import init_db, async_session_maker
 from app.services.github_sync_service import scheduler_manager
 from app.services.redis_service import redis_service
 from app.services.meilisearch_service import meilisearch_service
+from app.core.logging import setup_logging
+from app.core.exceptions import setup_error_handlers
+from app.core.middleware import add_middleware
 
 
 @asynccontextmanager
@@ -21,6 +24,13 @@ async def lifespan(app: FastAPI):
     """应用生命周期"""
     # 启动时
     print(f"Starting {app_settings.APP_NAME}...")
+
+    # 初始化日志
+    setup_logging(
+        level="DEBUG" if app_settings.DEBUG else "INFO",
+        json_output=False,
+        log_dir="./logs"
+    )
 
     # 初始化数据库
     await init_db()
@@ -61,20 +71,17 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title=app_settings.APP_NAME,
-    description="科研工具导航与分发平台 API (SQLite + sqlite-vec)",
+    description="科研工具导航与分发平台 API (SQLite + sqlite-vec + Redis + Meilisearch)",
     version="1.0.0",
     debug=app_settings.DEBUG,
     lifespan=lifespan
 )
 
-# CORS
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# 设置错误处理器
+setup_error_handlers(app)
+
+# 设置中间件
+add_middleware(app)
 
 
 # =====================================================
@@ -82,7 +89,7 @@ app.add_middleware(
 # =====================================================
 def include_routers():
     """注册所有路由"""
-    from app.api import auth, tools, rag, crawler, github, tools_admin, translations, comments, settings, ranking
+    from app.api import auth, tools, rag, crawler, github, tools_admin, translations, comments, settings, ranking, monitoring
 
     app.include_router(auth.router)
     app.include_router(tools.router)
@@ -94,6 +101,7 @@ def include_routers():
     app.include_router(comments.router)
     app.include_router(settings.router)
     app.include_router(ranking.router)
+    app.include_router(monitoring.router)
 
 
 include_routers()
