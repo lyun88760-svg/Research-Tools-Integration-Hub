@@ -103,7 +103,7 @@ export default async function ToolsPage({ searchParams }: ToolsPageProps) {
         {query && (
           <div className="mb-6 bg-blue-50 border border-blue-200 rounded-lg p-4">
             <p className="text-blue-800">
-              Search results for: <strong>&quot;{query}&quot;</strong>
+              Search results for: <strong>"{query}"</strong>
               ({total} tools found)
             </p>
           </div>

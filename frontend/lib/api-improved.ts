@@ -209,12 +209,15 @@ export const ragApi = {
    */
   chatStream: async (
     message: string,
-    toolIds?: number[],
-    onMessage: (chunk: string) => void,
-    onThinking?: (step: string, content: string) => void,
-    onTools?: (tools: any[]) => void,
-    onError?: (error: Error) => void,
+    options?: {
+      toolIds?: number[];
+      onMessage?: (chunk: string) => void;
+      onThinking?: (step: string, content: string) => void;
+      onTools?: (tools: any[]) => void;
+      onError?: (error: Error) => void;
+    },
   ) => {
+    const { toolIds, onMessage, onThinking, onTools, onError } = options || {};
     const response = await fetch(`${API_BASE_URL}/api/rag/chat/stream`, {
       method: 'POST',
       headers: {
