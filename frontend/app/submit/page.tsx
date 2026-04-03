@@ -37,7 +37,7 @@ export default function SubmitToolPage() {
   });
 
   useEffect(() => {
-    if (!isAuthenticated()) {
+    if (!isAuthenticated) {
       router.push('/login?redirect=/submit');
       return;
     }

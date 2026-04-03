@@ -188,7 +188,7 @@ async def get_tool_detail(
         proto = request.headers.get('X-Forwarded-Proto', 'http')
         share_url = f"{proto}://{forward_host}/tools/{tool_row['id']}"
     else:
-        share_url = f"{request.url.scheme}://{request.url.host}/tools/{tool_row['id']}"
+        share_url = f"{request.url.scheme}://{request.url.netloc}/tools/{tool_row['id']}"
 
     # Build response
     response = ToolDetailResponse(

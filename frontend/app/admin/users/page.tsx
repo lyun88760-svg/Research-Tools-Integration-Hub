@@ -6,8 +6,10 @@ import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { SearchModal } from '@/components/tools/SearchModal';
 import { useAuthStore } from '@/lib/store';
-import { adminToolsApi } from '@/lib/api';
-import { User, Shield, ShieldCheck, UserCheck, UserX } from 'lucide-react';
+import { User, Shield, ShieldCheck, UserCheck, UserX, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { cn } from '@/lib/utils';
+import api from '@/lib/api';
 
 interface UserItem {
   id: number;
@@ -15,14 +17,16 @@ interface UserItem {
   username: string;
   role: string;
   is_active: boolean;
+  avatar_url: string | null;
   created_at: string;
 }
 
 export default function UsersPage() {
   const router = useRouter();
-  const { user, isAdmin } = useAuthStore();
+  const { user, isAdmin, token } = useAuthStore();
   const [users, setUsers] = useState<UserItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [updating, setUpdating] = useState<number | null>(null);
 
   useEffect(() => {
     if (!user || !isAdmin()) {
@@ -30,19 +34,56 @@ export default function UsersPage() {
       return;
     }
 
-    // Fetch users from admin API
-    adminToolsApi.list().then((res) => {
-      // Note: adminToolsApi returns tools, we need a separate users endpoint
-      // For now, we'll show empty state
-      setLoading(false);
-    }).catch(() => {
-      setLoading(false);
-    });
+    fetchUsers();
   }, [user, isAdmin, router]);
 
-  if (!user || !isAdmin()) {
-    return null;
-  }
+  const fetchUsers = async () => {
+    try {
+      const res = await api.get('/api/admin/users', {
+        headers: { Authorization: `Bearer ${token}` },
+        params: { limit: 100 }
+      });
+      setUsers(res.data.users || []);
+    } catch (err) {
+      console.error('Failed to fetch users:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const updateUserRole = async (userId: number, newRole: string) => {
+    setUpdating(userId);
+    try {
+      await api.patch(`/api/admin/users/${userId}/role`, 
+        { role: newRole },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      // Refresh list
+      await fetchUsers();
+    } catch (err) {
+      console.error('Failed to update role:', err);
+      alert('更新角色失败');
+    } finally {
+      setUpdating(null);
+    }
+  };
+
+  const toggleUserStatus = async (userId: number, isActive: boolean) => {
+    setUpdating(userId);
+    try {
+      await api.patch(`/api/admin/users/${userId}/status`,
+        { is_active: !isActive },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      // Refresh list
+      await fetchUsers();
+    } catch (err) {
+      console.error('Failed to update status:', err);
+      alert('更新状态失败');
+    } finally {
+      setUpdating(null);
+    }
+  };
 
   const getRoleBadge = (role: string) => {
     switch (role) {
@@ -81,7 +122,7 @@ export default function UsersPage() {
         <div className="bg-white rounded-2xl border border-slate-100 p-6">
           {loading ? (
             <div className="text-center py-12">
-              <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
+              <Loader2 className="w-8 h-8 animate-spin text-blue-500 mx-auto" />
               <p className="text-slate-500 mt-4">加载中...</p>
             </div>
           ) : users.length === 0 ? (
@@ -132,12 +173,36 @@ export default function UsersPage() {
                         {new Date(u.created_at).toLocaleDateString('zh-CN')}
                       </td>
                       <td className="py-3 px-4">
-                        <select className="text-sm border border-slate-200 rounded-lg px-2 py-1">
-                          <option value="">修改角色</option>
-                          <option value="user">用户</option>
-                          <option value="moderator">版主</option>
-                          <option value="admin">管理员</option>
-                        </select>
+                        <div className="flex items-center gap-2">
+                          <select
+                            className="text-sm border border-slate-200 rounded-lg px-2 py-1"
+                            value={u.role}
+                            onChange={(e) => updateUserRole(u.id, e.target.value)}
+                            disabled={updating === u.id}
+                          >
+                            <option value="user">用户</option>
+                            <option value="moderator">版主</option>
+                            <option value="admin">管理员</option>
+                          </select>
+                          <Button
+                            variant={u.is_active ? "danger" : "success"}
+                            size="sm"
+                            onClick={() => toggleUserStatus(u.id, u.is_active)}
+                            disabled={updating === u.id}
+                          >
+                            {updating === u.id ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : u.is_active ? (
+                              <>
+                                <UserX className="w-3 h-3 mr-1" /> 禁用
+                              </>
+                            ) : (
+                              <>
+                                <UserCheck className="w-3 h-3 mr-1" /> 启用
+                              </>
+                            )}
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
