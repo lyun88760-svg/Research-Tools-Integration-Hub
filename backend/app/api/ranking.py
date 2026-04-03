@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from app.db.database import async_session_maker
 from app.crud.crud import ToolCRUD
 from app.services.redis_service import redis_service
-from app.api.dependencies import OptionalUser
+
 
 router = APIRouter(prefix="/api/ranking", tags=["Ranking"])
 

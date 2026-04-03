@@ -1,0 +1,11 @@
+[run]
+omit =
+    app/repositories/*
+    app/models/models.py
+    app/services/csdn_crawler_service.py
+    app/services/github_sync_service.py
+    app/services/website_crawler_service.py
+    app/sentry.py
+
+[report]
+show_missing = False

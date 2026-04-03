@@ -53,6 +53,7 @@ from app.core.config import settings
 from app.models.tool import Tool, ToolTranslation, Category, Comment, UITranslation, ToolUrlMapping
 from app.models.user import User
 from app.models.system import SystemSetting
+from app.models.tool_submission import ToolSubmission
 
 
 # 数据库文件路径

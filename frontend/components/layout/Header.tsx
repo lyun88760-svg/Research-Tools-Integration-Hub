@@ -13,6 +13,8 @@ const navItems = [
   { key: 'tools', href: '/tools' },
   { key: 'categories', href: '/categories' },
   { key: 'chat', href: '/chat' },
+  { key: 'history', href: '/history' },
+  { key: 'submit', href: '/submit' },
 ];
 
 export function Header() {
@@ -30,6 +32,8 @@ export function Header() {
     tools: { zh: '工具', en: 'Tools' },
     categories: { zh: '分类', en: 'Categories' },
     chat: { zh: 'AI 助手', en: 'AI Chat' },
+    history: { zh: '浏览历史', en: 'History' },
+    submit: { zh: '提交工具', en: 'Submit Tool' },
     login: { zh: '登录', en: 'Login' },
     register: { zh: '注册', en: 'Register' },
     admin: { zh: '管理', en: 'Admin' },

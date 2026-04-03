@@ -4,7 +4,7 @@
 """
 
 import asyncio
-from fastapi import APIRouter, Depends, HTTPException, status, Header, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Header, Query, Request
 from typing import Optional, List
 
 from app.db.database import get_db, async_session_maker
@@ -20,11 +20,15 @@ from app.schemas.schemas import (
     SearchQuery,
     SearchResponse,
     SearchResult,
+    AdvancedSearchQuery,
+    AdvancedSearchResponse,
+    AdvancedSearchResult,
 )
 from app.core.security import get_current_user, TokenData
 from app.api.dependencies import AdminGuard
 from app.services.embedding_service import embedding_service
 from app.services.github_sync_service import github_sync_service
+from app.services.meilisearch_service import meilisearch_service
 
 router = APIRouter(prefix="/api/tools", tags=["Tools"])
 
@@ -123,6 +127,7 @@ async def list_tools(
 @router.get("/{tool_id}", response_model=ToolDetailResponse)
 async def get_tool_detail(
     tool_id: int,
+    request: Request,
     accept_language: Optional[str] = Header(None),
 ):
     """获取工具详情"""
@@ -177,6 +182,14 @@ async def get_tool_detail(
     rating_sum = tool_row['rating_sum'] or 0
     rating_avg = rating_sum / rating_count if rating_count > 0 else 0.0
 
+    # Build share URL (prefer X-Forwarded-Host/Origin for correct frontend URL)
+    forward_host = request.headers.get('X-Forwarded-Host') or request.headers.get('Origin')
+    if forward_host:
+        proto = request.headers.get('X-Forwarded-Proto', 'http')
+        share_url = f"{proto}://{forward_host}/tools/{tool_row['id']}"
+    else:
+        share_url = f"{request.url.scheme}://{request.url.host}/tools/{tool_row['id']}"
+
     # Build response
     response = ToolDetailResponse(
         id=tool_row['id'],
@@ -216,6 +229,8 @@ async def get_tool_detail(
         tutorial_markdown_zh=zh_t['tutorial_markdown'] if zh_t else None,
         tags_en=en_t['tags'] if en_t else None,
         tags_zh=zh_t['tags'] if zh_t else None,
+        # 分享链接
+        share_url=share_url,
     )
 
     return response
@@ -272,6 +287,129 @@ async def semantic_search(request: SearchQuery):
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Search error: {str(e)}")
+
+
+# =====================================================
+# 高级搜索接口 (Meilisearch)
+# =====================================================
+@router.post("/search/advanced", response_model=AdvancedSearchResponse)
+async def advanced_search(request: AdvancedSearchQuery):
+    """
+    高级全文搜索
+
+    支持：
+    - 搜索词高亮
+    - 搜索建议/补全（autocomplete）
+    - 分类 + 多标签组合过滤
+    - 排序（stars / rating / recent / relevance）
+    """
+    try:
+        # 构建排序规则
+        sort_rules: Optional[list] = None
+        if request.sort == 'stars':
+            sort_rules = ['github_stars:desc']
+        elif request.sort == 'rating':
+            sort_rules = ['rating_avg:desc']
+        elif request.sort == 'recent':
+            sort_rules = ['created_at:desc']
+        # relevance：不指定排序，让 Meilisearch 按相关性评分
+
+        # 构建过滤器
+        filter_parts: list = []
+        if request.category_id is not None:
+            filter_parts.append(f'category_id = {request.category_id}')
+        if request.programming_language:
+            filter_parts.append(f'programming_language = "{request.programming_language}"')
+        if request.is_featured is not None:
+            filter_parts.append(f'is_featured = {str(request.is_featured).lower()}')
+        if request.is_verified is not None:
+            filter_parts.append(f'is_verified = {str(request.is_verified).lower()}')
+
+        filter_str = ' AND '.join(filter_parts) if filter_parts else None
+
+        # 计算分页
+        offset = (request.page - 1) * request.limit
+
+        # 执行搜索（带高亮）
+        search_results = await meilisearch_service.search(
+            query=request.query,
+            limit=request.limit,
+            offset=offset,
+            sort=sort_rules,
+            filters=filter_str,
+        )
+
+        # 获取搜索建议（autocomplete）
+        suggestions: list = []
+        if request.query:
+            suggestions = await meilisearch_service.get_suggestions(
+                query=request.query,
+                limit=5,
+            )
+
+        hits = search_results.get('hits', [])
+        total = search_results.get('estimatedTotalHits', 0)
+
+        # 转换结果
+        results_list = []
+        for hit in hits:
+            _formatted = hit.get('_formatted', {})
+            highlighted = {
+                'name': _formatted.get('name') or _formatted.get('name_zh'),
+                'description': _formatted.get('description') or _formatted.get('description_zh'),
+            }
+
+            results_list.append(AdvancedSearchResult(
+                id=hit.get('id', 0),
+                name=hit.get('name', ''),
+                name_zh=hit.get('name_zh'),
+                description=hit.get('description', ''),
+                description_zh=hit.get('description_zh'),
+                tags=hit.get('tags'),
+                tags_zh=hit.get('tags_zh'),
+                category_id=hit.get('category_id'),
+                category_name=hit.get('category_name'),
+                category_name_zh=hit.get('category_name_zh'),
+                logo_url=hit.get('logo_url'),
+                github_repo=hit.get('github_repo'),
+                official_url=hit.get('official_url'),
+                programming_language=hit.get('programming_language'),
+                current_version=hit.get('current_version'),
+                github_stars=hit.get('github_stars', 0),
+                view_count=hit.get('view_count', 0),
+                rating_avg=hit.get('rating_avg', 0.0),
+                is_featured=hit.get('is_featured', False),
+                is_verified=hit.get('is_verified', False),
+                _highlighted=highlighted if any(highlighted.values()) else None,
+            ))
+
+        return AdvancedSearchResponse(
+            results=results_list,
+            query=request.query,
+            suggestions=suggestions,
+            total=total,
+            page=request.page,
+            limit=request.limit,
+            pages=(total + request.limit - 1) // request.limit if total > 0 else 0,
+            processing_time_ms=search_results.get('processingTimeMs', 0),
+        )
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Advanced search error: {str(e)}")
+
+
+@router.get("/search/suggestions")
+async def search_suggestions(q: str = Query(..., min_length=1)):
+    """
+    获取搜索建议（用于 autocomplete）
+
+    返回与输入前缀匹配的工具名称列表
+    """
+    try:
+        suggestions = await meilisearch_service.get_suggestions(query=q, limit=8)
+        return {"suggestions": suggestions}
+    except Exception as e:
+        return {"suggestions": []}
 
 
 # =====================================================

@@ -2,7 +2,7 @@
 系统配置模型 - 存储 API Key 等敏感配置
 """
 from sqlalchemy import Column, Integer, String, Boolean, DateTime, func, Index
-from app.db.database import Base
+from app.db.base import Base
 
 
 class SystemSetting(Base):

@@ -1,14 +1,36 @@
-import axios from 'axios';
-import type { Tool, Category, Comment, User, UITranslation, ToolSearchParams, PaginatedResponse, ToolUrlMapping, CommentsResponse } from '@/types';
+/**
+ * 科研助手 - API 客户端
+ * 基于 Axios 的后端 API 调用封装
+ * 所有请求自动携带 JWT Token（从 localStorage 获取）
+ * 401 响应自动清除 Token 并跳转登录页
+ */
 
+import axios from 'axios';
+import type {
+  Tool,
+  Category,
+  Comment,
+  User,
+  UITranslation,
+  ToolSearchParams,
+  PaginatedResponse,
+  ToolUrlMapping,
+  CommentsResponse,
+  ToolSubmission,
+  SubmissionListResponse,
+} from '@/types';
+
+/** 后端 API 地址（来自环境变量）*/
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001';
 
-// Create axios instance
+/** Axios 实例，默认配置 */
 const api = axios.create({
   baseURL: API_URL,
   headers: {
     'Content-Type': 'application/json',
   },
+  // 请求超时 30s
+  timeout: 30000,
 });
 
 // Request interceptor to add auth token
@@ -116,6 +138,68 @@ export const categoriesApi = {
     api.get<Category>(`/api/tools/categories/${id}`),
 };
 
+// Tool Submissions API (user-facing)
+export const submissionsApi = {
+  create: (data: {
+    name: string;
+    description?: string;
+    github_repo?: string;
+    official_url?: string;
+    logo_url?: string;
+    download_url?: string;
+    programming_language?: string;
+    license?: string;
+    tags?: string;
+    category_id?: number;
+  }) =>
+    api.post<ToolSubmission>('/api/submissions', data),
+
+  list: (params?: { page?: number; limit?: number }) =>
+    api.get<SubmissionListResponse>('/api/submissions', { params })
+    .then(res => ({
+      data: res.data.submissions,
+      total: res.data.total,
+      page: res.data.page,
+      page_size: res.data.limit,
+      pages: res.data.pages,
+    })),
+
+  get: (id: number) =>
+    api.get<ToolSubmission>(`/api/submissions/${id}`),
+};
+
+// Admin Submissions API (admin-facing)
+export const adminSubmissionsApi = {
+  listPending: (params?: { page?: number; limit?: number }) =>
+    api.get<SubmissionListResponse>('/api/admin/tools/submissions/pending', { params })
+    .then(res => ({
+      data: res.data.submissions,
+      total: res.data.total,
+      page: res.data.page,
+      page_size: res.data.limit,
+      pages: res.data.pages,
+    })),
+
+  listAll: (params?: { page?: number; limit?: number; status_filter?: string }) =>
+    api.get<SubmissionListResponse>('/api/admin/tools/submissions/all', { params })
+    .then(res => ({
+      data: res.data.submissions,
+      total: res.data.total,
+      page: res.data.page,
+      page_size: res.data.limit,
+      pages: res.data.pages,
+    })),
+
+  get: (id: number) =>
+    api.get<ToolSubmission>(`/api/admin/tools/submissions/${id}`),
+
+  approve: (id: number) =>
+    api.post<ToolSubmission>(`/api/admin/tools/submissions/${id}/approve`),
+
+  reject: (id: number, reason?: string) =>
+    api.post<ToolSubmission>(`/api/admin/tools/submissions/${id}/reject`, { reason }),
+};
+
 // Comments API
 export const commentsApi = {
   list: (toolId: number) =>
@@ -124,11 +208,44 @@ export const commentsApi = {
   create: (toolId: number, data: { content: string; rating: number; parent_id?: number }) =>
     api.post<Comment>(`/api/tools/${toolId}/comments`, data),
 
-  delete: (id: number) =>
-    api.delete(`/api/admin/comments/${id}`),
+  update: (commentId: number, data: { content?: string; rating?: number }) =>
+    api.put<{ status: string }>(`/api/tools/comments/${commentId}`, data),
+
+  delete: (commentId: number) =>
+    api.delete(`/api/tools/comments/${commentId}`),
 
   approve: (id: number) =>
     api.patch(`/api/admin/comments/${id}/approve`),
+};
+
+// Favorites API
+export const favoritesApi = {
+  list: () =>
+    api.get<{ favorites: any[] }>('/api/favorites'),
+
+  add: (toolId: number) =>
+    api.post<{ status: string; message: string }>(`/api/favorites/${toolId}`),
+
+  remove: (toolId: number) =>
+    api.delete<{ status: string; message: string }>(`/api/favorites/${toolId}`),
+
+  check: (toolId: number) =>
+    api.get<{ is_favorited: boolean }>(`/api/favorites/check/${toolId}`),
+};
+
+// Browse History API
+export const historyApi = {
+  list: () =>
+    api.get<{ history: any[] }>('/api/history'),
+
+  add: (toolId: number) =>
+    api.post<{ status: string; message: string }>(`/api/history/${toolId}`),
+
+  remove: (historyId: number) =>
+    api.delete<{ status: string; message: string }>(`/api/history/${historyId}`),
+
+  clear: () =>
+    api.delete<{ status: string; message: string }>('/api/history'),
 };
 
 // Auth API

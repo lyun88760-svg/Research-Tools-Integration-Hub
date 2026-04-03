@@ -1,68 +1,37 @@
-'use client';
+import { Metadata } from 'next';
+import { ToolsClient } from './ToolsClient';
 
-import { useState, useEffect } from 'react';
-import { Header } from '@/components/layout/Header';
-import { Footer } from '@/components/layout/Footer';
-import { ToolCardV2 } from '@/components/tools/ToolCardV2';
-import { SearchModal } from '@/components/tools/SearchModal';
-import { AIChatV2 } from '@/components/tools/AIChatV2';
-import { toolsApi } from '@/lib/api';
-import { Loader2 } from 'lucide-react';
-import type { Tool } from '@/types';
+const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || 'https://tools.example.com';
+
+export const metadata: Metadata = {
+  title: '全部工具 - 科研工具平台',
+  description: '浏览所有优质计算机科学与技术科研工具，包括机器学习、数据库、容器、分布式系统、编程语言等各类工具。',
+  keywords: ['全部工具', '科研工具', 'CS工具', '机器学习', '数据库', '容器', '分布式系统'],
+  openGraph: {
+    type: 'website',
+    title: '全部工具 | 科研工具平台',
+    description: '浏览所有优质计算机科学与技术科研工具。',
+    siteName: '科研工具平台',
+    images: [
+      {
+        url: `${BASE_URL}/og-image.png`,
+        width: 1200,
+        height: 630,
+        alt: '科研工具平台',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: '全部工具 | 科研工具平台',
+    description: '浏览所有优质计算机科学与技术科研工具。',
+    images: [`${BASE_URL}/og-image.png`],
+  },
+  alternates: {
+    canonical: `${BASE_URL}/tools`,
+  },
+};
 
 export default function ToolsPage() {
-  const [tools, setTools] = useState<Tool[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchTools = async () => {
-      setIsLoading(true);
-      try {
-        const response = await toolsApi.list({ page_size: 20 });
-        setTools(response.data || []);
-      } catch (error) {
-        setTools([]);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchTools();
-  }, []);
-
-  return (
-    <div className="min-h-screen bg-slate-50">
-      <Header />
-      <div className="fixed top-3 right-32 z-50">
-        <SearchModal />
-      </div>
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <h1 className="text-3xl font-bold text-slate-900 mb-8">全部工具</h1>
-
-        {isLoading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {[...Array(8)].map((_, i) => (
-              <div key={i} className="bg-white rounded-2xl border border-slate-100 p-5 animate-pulse">
-                <div className="flex items-start justify-between mb-4">
-                  <div className="w-12 h-12 bg-slate-200 rounded-xl" />
-                  <div className="w-16 h-6 bg-slate-200 rounded-full" />
-                </div>
-                <div className="h-6 bg-slate-200 rounded mb-2" />
-                <div className="h-4 bg-slate-200 rounded mb-4" />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {tools.map((tool) => (
-              <ToolCardV2 key={tool.id} tool={tool} />
-            ))}
-          </div>
-        )}
-      </main>
-
-      <Footer />
-      <AIChatV2 />
-    </div>
-  );
+  return <ToolsClient />;
 }

@@ -27,3 +27,5 @@ class User(Base):
     tools_created = relationship("Tool", back_populates="creator", foreign_keys="Tool.created_by")
     tools_approved = relationship("Tool", back_populates="approver", foreign_keys="Tool.approved_by")
     comments = relationship("Comment", back_populates="user")
+    submissions = relationship("ToolSubmission", back_populates="submitter", foreign_keys="ToolSubmission.submitted_by")
+    reviews = relationship("ToolSubmission", back_populates="reviewer", foreign_keys="ToolSubmission.reviewed_by")

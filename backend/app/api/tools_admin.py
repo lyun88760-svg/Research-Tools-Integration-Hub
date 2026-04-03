@@ -503,6 +503,7 @@ async def delete_category(
 # 工具官网映射管理 API
 # =====================================================
 from app.models.tool import ToolUrlMapping
+from app.models.tool_submission import ToolSubmission
 from datetime import datetime
 
 
@@ -765,3 +766,294 @@ async def sync_url_mappings_from_github(
             "updated": updated_count,
             "errors": errors if errors else None
         }
+
+
+# =====================================================
+# 工具提交审核 API
+# =====================================================
+from app.models.tool_submission import ToolSubmission
+from sqlalchemy import desc
+
+
+class SubmissionReviewResponse(BaseModel):
+    """提交审核响应"""
+    id: int
+    submitted_by: int
+    name: str
+    description: Optional[str] = None
+    github_repo: Optional[str] = None
+    official_url: Optional[str] = None
+    logo_url: Optional[str] = None
+    download_url: Optional[str] = None
+    programming_language: Optional[str] = None
+    license: Optional[str] = None
+    tags: Optional[str] = None
+    category_id: Optional[int] = None
+    status: str
+    reviewed_by: Optional[int] = None
+    reviewed_at: Optional[str] = None
+    review_comment: Optional[str] = None
+    created_at: str
+    updated_at: str
+    submitter_username: Optional[str] = None
+    submitter_email: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+class SubmissionListResponse(BaseModel):
+    """提交列表响应"""
+    submissions: List[SubmissionReviewResponse]
+    total: int
+    page: int
+    limit: int
+    pages: int
+
+
+def submission_to_review_response(submission: ToolSubmission, submitter: Optional[User] = None) -> SubmissionReviewResponse:
+    """将 ToolSubmission 转换为审核响应"""
+    return SubmissionReviewResponse(
+        id=submission.id,
+        submitted_by=submission.submitted_by,
+        name=submission.name,
+        description=submission.description,
+        github_repo=submission.github_repo,
+        official_url=submission.official_url,
+        logo_url=submission.logo_url,
+        download_url=submission.download_url,
+        programming_language=submission.programming_language,
+        license=submission.license,
+        tags=submission.tags,
+        category_id=submission.category_id,
+        status=submission.status,
+        reviewed_by=submission.reviewed_by,
+        reviewed_at=submission.reviewed_at.isoformat() if submission.reviewed_at else None,
+        review_comment=submission.review_comment,
+        created_at=submission.created_at.isoformat() if submission.created_at else None,
+        updated_at=submission.updated_at.isoformat() if submission.updated_at else None,
+        submitter_username=submitter.username if submitter else None,
+        submitter_email=submitter.email if submitter else None,
+    )
+
+
+@router.get("/submissions/pending", response_model=SubmissionListResponse)
+async def list_pending_submissions(
+    current_user: TokenData = Depends(AdminGuard),
+    page: int = 1,
+    limit: int = 20
+):
+    """
+    获取待审核的提交列表 (仅管理员)
+
+    返回所有待审核的提交，按创建时间倒序排列
+    """
+    if page < 1:
+        page = 1
+    if limit < 1 or limit > 100:
+        limit = 20
+
+    offset = (page - 1) * limit
+
+    async with async_session_maker() as db:
+        # 获取总数
+        count_stmt = select(ToolSubmission).where(ToolSubmission.status == "pending")
+        count_result = await db.execute(count_stmt)
+        total = len(count_result.scalars().all())
+
+        # 获取列表
+        stmt = (
+            select(ToolSubmission)
+            .where(ToolSubmission.status == "pending")
+            .order_by(desc(ToolSubmission.created_at))
+            .offset(offset)
+            .limit(limit)
+        )
+        result = await db.execute(stmt)
+        submissions = result.scalars().all()
+
+        # 收集 submitter 信息
+        submission_responses = []
+        for sub in submissions:
+            user_stmt = select(User).where(User.id == sub.submitted_by)
+            user_result = await db.execute(user_stmt)
+            submitter = user_result.scalar_one_or_none()
+            submission_responses.append(submission_to_review_response(sub, submitter))
+
+        return SubmissionListResponse(
+            submissions=submission_responses,
+            total=total,
+            page=page,
+            limit=limit,
+            pages=(total + limit - 1) // limit if total > 0 else 0,
+        )
+
+
+@router.get("/submissions/all", response_model=SubmissionListResponse)
+async def list_all_submissions(
+    current_user: TokenData = Depends(AdminGuard),
+    page: int = 1,
+    limit: int = 20,
+    status_filter: Optional[str] = None
+):
+    """
+    获取所有提交列表 (仅管理员)
+
+    支持按状态筛选
+    """
+    if page < 1:
+        page = 1
+    if limit < 1 or limit > 100:
+        limit = 20
+
+    offset = (page - 1) * limit
+
+    async with async_session_maker() as db:
+        # 构建查询
+        base_stmt = select(ToolSubmission)
+        if status_filter:
+            base_stmt = base_stmt.where(ToolSubmission.status == status_filter)
+
+        # 获取总数
+        count_stmt = base_stmt
+        count_result = await db.execute(count_stmt)
+        total = len(count_result.scalars().all())
+
+        # 获取列表
+        stmt = (
+            base_stmt
+            .order_by(desc(ToolSubmission.created_at))
+            .offset(offset)
+            .limit(limit)
+        )
+        result = await db.execute(stmt)
+        submissions = result.scalars().all()
+
+        # 收集 submitter 信息
+        submission_responses = []
+        for sub in submissions:
+            user_stmt = select(User).where(User.id == sub.submitted_by)
+            user_result = await db.execute(user_stmt)
+            submitter = user_result.scalar_one_or_none()
+            submission_responses.append(submission_to_review_response(sub, submitter))
+
+        return SubmissionListResponse(
+            submissions=submission_responses,
+            total=total,
+            page=page,
+            limit=limit,
+            pages=(total + limit - 1) // limit if total > 0 else 0,
+        )
+
+
+@router.get("/submissions/{submission_id}", response_model=SubmissionReviewResponse)
+async def get_submission_detail(
+    submission_id: int,
+    current_user: TokenData = Depends(AdminGuard)
+):
+    """
+    获取提交详情 (仅管理员)
+    """
+    async with async_session_maker() as db:
+        stmt = select(ToolSubmission).where(ToolSubmission.id == submission_id)
+        result = await db.execute(stmt)
+        submission = result.scalar_one_or_none()
+
+        if not submission:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="提交记录不存在"
+            )
+
+        # 获取 submitter 信息
+        user_stmt = select(User).where(User.id == submission.submitted_by)
+        user_result = await db.execute(user_stmt)
+        submitter = user_result.scalar_one_or_none()
+
+        return submission_to_review_response(submission, submitter)
+
+
+@router.post("/submissions/{submission_id}/approve", response_model=SubmissionReviewResponse)
+async def approve_submission(
+    submission_id: int,
+    current_user: TokenData = Depends(AdminGuard)
+):
+    """
+    审核通过提交 (仅管理员)
+
+    将提交标记为 approved，并可选添加评论
+    """
+    async with async_session_maker() as db:
+        stmt = select(ToolSubmission).where(ToolSubmission.id == submission_id)
+        result = await db.execute(stmt)
+        submission = result.scalar_one_or_none()
+
+        if not submission:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="提交记录不存在"
+            )
+
+        if submission.status != "pending":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="只能审核待处理的提交"
+            )
+
+        submission.status = "approved"
+        submission.reviewed_by = current_user.user_id
+        submission.reviewed_at = datetime.utcnow()
+
+        await db.commit()
+        await db.refresh(submission)
+
+        # 获取 submitter 信息
+        user_stmt = select(User).where(User.id == submission.submitted_by)
+        user_result = await db.execute(user_stmt)
+        submitter = user_result.scalar_one_or_none()
+
+        return submission_to_review_response(submission, submitter)
+
+
+@router.post("/submissions/{submission_id}/reject", response_model=SubmissionReviewResponse)
+async def reject_submission(
+    submission_id: int,
+    reason: Optional[str] = None,
+    current_user: TokenData = Depends(AdminGuard)
+):
+    """
+    审核拒绝提交 (仅管理员)
+
+    将提交标记为 rejected，并记录拒绝原因
+    """
+    async with async_session_maker() as db:
+        stmt = select(ToolSubmission).where(ToolSubmission.id == submission_id)
+        result = await db.execute(stmt)
+        submission = result.scalar_one_or_none()
+
+        if not submission:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="提交记录不存在"
+            )
+
+        if submission.status != "pending":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="只能审核待处理的提交"
+            )
+
+        submission.status = "rejected"
+        submission.reviewed_by = current_user.user_id
+        submission.reviewed_at = datetime.utcnow()
+        submission.review_comment = reason
+
+        await db.commit()
+        await db.refresh(submission)
+
+        # 获取 submitter 信息
+        user_stmt = select(User).where(User.id == submission.submitted_by)
+        user_result = await db.execute(user_stmt)
+        submitter = user_result.scalar_one_or_none()
+
+        return submission_to_review_response(submission, submitter)

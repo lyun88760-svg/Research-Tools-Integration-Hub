@@ -1,73 +1,37 @@
-'use client';
+import { Metadata } from 'next';
+import { CategoriesClient } from './CategoriesClient';
 
-import { useState, useEffect } from 'react';
-import { Header } from '@/components/layout/Header';
-import { Footer } from '@/components/layout/Footer';
-import { SearchModal } from '@/components/tools/SearchModal';
-import { AIChatV2 } from '@/components/tools/AIChatV2';
-import { categoriesApi } from '@/lib/api';
-import Link from 'next/link';
-import type { Category } from '@/types';
+const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || 'https://tools.example.com';
+
+export const metadata: Metadata = {
+  title: '分类浏览 - 发现科研工具',
+  description: '按分类浏览优质计算机科学与技术科研工具，包括机器学习、数据库、容器、分布式系统等分类。',
+  keywords: ['科研工具', '分类', 'CS工具', '机器学习', '数据库', '容器', '分布式系统'],
+  openGraph: {
+    type: 'website',
+    title: '分类浏览 | 科研工具平台',
+    description: '按分类浏览优质计算机科学与技术科研工具，包括机器学习、数据库、容器、分布式系统等分类。',
+    siteName: '科研工具平台',
+    images: [
+      {
+        url: `${BASE_URL}/og-image.png`,
+        width: 1200,
+        height: 630,
+        alt: '科研工具平台',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: '分类浏览 | 科研工具平台',
+    description: '按分类浏览优质计算机科学与技术科研工具，包括机器学习、数据库、容器、分布式系统等分类。',
+    images: [`${BASE_URL}/og-image.png`],
+  },
+  alternates: {
+    canonical: `${BASE_URL}/categories`,
+  },
+};
 
 export default function CategoriesPage() {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchCategories = async () => {
-      try {
-        const res = await categoriesApi.list();
-        setCategories(res.data || []);
-      } catch (error) {
-        console.error('Failed to fetch categories:', error);
-        setCategories([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchCategories();
-  }, []);
-
-  return (
-    <div className="min-h-screen bg-slate-50">
-      <Header />
-      <div className="fixed top-3 right-32 z-50">
-        <SearchModal />
-      </div>
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <h1 className="text-3xl font-bold text-slate-900 mb-8">分类浏览</h1>
-
-        {loading ? (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {[...Array(8)].map((_, i) => (
-              <div key={i} className="p-6 bg-white rounded-2xl border border-slate-100 animate-pulse">
-                <div className="h-6 bg-slate-200 rounded mb-2" />
-                <div className="h-4 bg-slate-200 rounded" />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {categories.map((category) => (
-              <Link
-                key={category.id}
-                href={`/categories/${category.slug}`}
-                className="group p-6 bg-white rounded-2xl border border-slate-100 hover:border-slate-200 hover:shadow-lg hover:-translate-y-1 transition-all"
-              >
-                <h3 className="font-semibold text-lg text-slate-900 group-hover:text-blue-600">
-                  {category.name_zh || category.name_en}
-                </h3>
-                <p className="text-sm text-slate-500 mt-1">{category.name_en}</p>
-              </Link>
-            ))}
-          </div>
-        )}
-      </main>
-
-      <Footer />
-      <AIChatV2 />
-    </div>
-  );
+  return <CategoriesClient />;
 }

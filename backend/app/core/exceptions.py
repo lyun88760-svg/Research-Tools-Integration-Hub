@@ -207,6 +207,13 @@ async def validation_exception_handler(
 
 async def general_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """通用异常处理器"""
+    # 上报未捕获异常到 Sentry
+    from app.core.sentry import capture_exception
+    capture_exception(exc, extra={
+        "path": request.url.path,
+        "method": request.method,
+    })
+
     api_logger.error(
         f"Unhandled exception: {type(exc).__name__}: {str(exc)}",
         extra={

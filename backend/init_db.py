@@ -128,6 +128,52 @@ def init_tables(conn: sqlite3.Connection):
         )
     """)
 
+    # 工具提交表
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS tool_submissions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            submitted_by INTEGER NOT NULL REFERENCES users(id),
+            github_repo VARCHAR(255),
+            name VARCHAR(255) NOT NULL,
+            description TEXT,
+            official_url VARCHAR(500),
+            logo_url VARCHAR(500),
+            download_url VARCHAR(500),
+            programming_language VARCHAR(100),
+            license VARCHAR(100),
+            tags VARCHAR(500),
+            category_id INTEGER REFERENCES categories(id),
+            status VARCHAR(20) DEFAULT 'pending',
+            reviewed_by INTEGER REFERENCES users(id),
+            reviewed_at TIMESTAMP,
+            review_comment TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    # 用户收藏表
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS user_favorites (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            tool_id INTEGER NOT NULL REFERENCES tools(id) ON DELETE CASCADE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(user_id, tool_id)
+        )
+    """)
+
+    # 用户浏览历史表
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS browse_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            tool_id INTEGER NOT NULL REFERENCES tools(id) ON DELETE CASCADE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(user_id, tool_id)
+        )
+    """)
+
     # 向量表 (sqlite-vec)
     try:
         conn.execute("""

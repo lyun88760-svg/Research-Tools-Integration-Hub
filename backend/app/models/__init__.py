@@ -1,5 +1,6 @@
 # Models
 from app.models.user import User
 from app.models.tool import Tool, ToolTranslation, Category, Comment, ToolUrlMapping
+from app.models.tool_submission import ToolSubmission
 
-__all__ = ["User", "Tool", "ToolTranslation", "Category", "Comment", "ToolUrlMapping"]
+__all__ = ["User", "Tool", "ToolTranslation", "Category", "Comment", "ToolUrlMapping", "ToolSubmission"]

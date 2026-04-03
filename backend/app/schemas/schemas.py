@@ -3,7 +3,7 @@ Pydantic Schemas
 请求和响应模型定义
 """
 from pydantic import BaseModel, Field, EmailStr
-from typing import Optional, List
+from typing import Optional, List, Dict
 from datetime import datetime
 
 
@@ -212,6 +212,9 @@ class ToolDetailResponse(ToolMetadataResponse):
     tags_en: Optional[str] = None
     tags_zh: Optional[str] = None
 
+    # 分享链接
+    share_url: Optional[str] = None
+
     class Config:
         from_attributes = True
 
@@ -239,6 +242,9 @@ class SearchResult(BaseModel):
     current_version: Optional[str]
     similarity_score: float
     summary: str
+    # 高亮字段
+    highlighted_name: Optional[str] = None
+    highlighted_description: Optional[str] = None
 
 
 class SearchResponse(BaseModel):
@@ -247,6 +253,66 @@ class SearchResponse(BaseModel):
     query: str
     total: int
     explanation: Optional[str] = None
+
+
+# =====================================================
+# 高级搜索 Schemas
+# =====================================================
+class AdvancedSearchQuery(BaseModel):
+    """高级搜索请求"""
+    query: str = ""
+    category_id: Optional[int] = None
+    tags: Optional[List[str]] = None  # 多标签过滤
+    programming_language: Optional[str] = None
+    is_featured: Optional[bool] = None
+    is_verified: Optional[bool] = None
+    sort: Optional[str] = "relevance"  # relevance | stars | rating | recent
+    page: int = 1
+    limit: int = 20
+
+
+class AdvancedSearchResult(BaseModel):
+    """高级搜索结果项"""
+    id: int
+    name: str
+    name_zh: Optional[str] = None
+    description: str
+    description_zh: Optional[str] = None
+    tags: Optional[str] = None
+    tags_zh: Optional[str] = None
+    category_id: Optional[int]
+    category_name: Optional[str] = None
+    category_name_zh: Optional[str] = None
+    logo_url: Optional[str] = None
+    github_repo: Optional[str] = None
+    official_url: Optional[str] = None
+    programming_language: Optional[str] = None
+    current_version: Optional[str] = None
+    github_stars: int = 0
+    view_count: int = 0
+    rating_avg: float = 0.0
+    is_featured: bool = False
+    is_verified: bool = False
+    # 高亮字段
+    _highlighted: Optional[Dict[str, str]] = None
+
+
+class AdvancedSearchResponse(BaseModel):
+    """高级搜索响应"""
+    results: List[AdvancedSearchResult]
+    query: str
+    suggestions: List[str] = []  # 搜索建议
+    total: int
+    page: int
+    limit: int
+    pages: int
+    processing_time_ms: int = 0
+
+
+class SearchHistoryItem(BaseModel):
+    """搜索历史项"""
+    query: str
+    timestamp: datetime
 
 
 # =====================================================

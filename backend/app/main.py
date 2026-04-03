@@ -25,6 +25,13 @@ async def lifespan(app: FastAPI):
     # 启动时
     print(f"Starting {app_settings.APP_NAME}...")
 
+    # 初始化 Sentry（必须在其他初始化之前，以便捕获所有启动错误）
+    from app.core.sentry import init_sentry
+    init_sentry(
+        dsn=app_settings.SENTRY_DSN,
+        environment=app_settings.SENTRY_ENVIRONMENT,
+    )
+
     # 初始化日志
     setup_logging(
         level="DEBUG" if app_settings.DEBUG else "INFO",
@@ -53,10 +60,22 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"[WARN] Scheduler start failed: {e}")
 
+    # 启动 Prometheus metrics 后台更新任务
+    from app.api.monitoring import _update_system_metrics_loop
+    metrics_task = asyncio.create_task(_update_system_metrics_loop())
+
     yield
 
     # 关闭时
     print("Shutting down...")
+
+    # 取消 metrics 后台任务
+    metrics_task.cancel()
+    try:
+        await metrics_task
+    except asyncio.CancelledError:
+        pass
+
     try:
         await scheduler_manager.stop()
     except Exception as e:
@@ -83,13 +102,17 @@ setup_error_handlers(app)
 # 设置中间件
 add_middleware(app)
 
+# 设置 Prometheus metrics（必须在 include_routers 之前）
+from app.api.monitoring import setup_prometheus_metrics
+setup_prometheus_metrics(app)
+
 
 # =====================================================
 # 注册路由
 # =====================================================
 def include_routers():
     """注册所有路由"""
-    from app.api import auth, tools, rag, crawler, github, tools_admin, translations, comments, settings, ranking, monitoring
+    from app.api import auth, tools, rag, crawler, github, tools_admin, translations, comments, settings, ranking, monitoring, favorites, history, tool_submissions
 
     app.include_router(auth.router)
     app.include_router(tools.router)
@@ -102,6 +125,9 @@ def include_routers():
     app.include_router(settings.router)
     app.include_router(ranking.router)
     app.include_router(monitoring.router)
+    app.include_router(favorites.router)
+    app.include_router(history.router)
+    app.include_router(tool_submissions.router)
 
 
 include_routers()

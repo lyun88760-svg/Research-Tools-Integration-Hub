@@ -1,0 +1,52 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          cd backend
+          pip install -r requirements.txt
+
+      - name: Run tests (deployment gate)
+        run: |
+          cd backend
+          pytest tests/ --cov=app --cov-fail-under=70 -q
+
+      - name: Initialize database
+        run: |
+          cd backend
+          python -c "import asyncio; from app.db.database import init_db; asyncio.run(init_db())"
+
+      - name: Start backend service
+        run: |
+          cd backend
+          nohup uvicorn app.main:app --host 0.0.0.0 --port 8001 > /tmp/backend.log 2>&1 &
+          sleep 5
+          curl -f http://localhost:8001/health || exit 1
+
+      - name: Deploy to server
+        run: |
+          echo "Deployment step - customize for your hosting environment"
+          # Examples:
+          # - scp to production server
+          # - docker push to registry
+          # - ansible playbooks
+          # - etc.
+          echo "Deploy completed at $(date)"

@@ -91,7 +91,9 @@ class MeilisearchService:
                 'status',
                 'programming_language',
                 'is_featured',
-                'is_verified'
+                'is_verified',
+                'tags',
+                'tags_zh',
             ])
 
             # 配置显示字段
@@ -241,10 +243,14 @@ class MeilisearchService:
         offset: int = 0,
         category_id: Optional[int] = None,
         sort: Optional[List[str]] = None,
-        filters: Optional[str] = None
+        filters: Optional[str] = None,
+        tags: Optional[List[str]] = None,
+        highlight_pre_tag: str = '<em>',
+        highlight_post_tag: str = '</em>',
+        attributes_to_highlight: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """
-        执行搜索
+        执行搜索（支持高亮和过滤）
 
         Args:
             query: 搜索查询
@@ -253,9 +259,12 @@ class MeilisearchService:
             category_id: 分类ID过滤
             sort: 排序规则，例如 ['github_stars:desc', 'rating_avg:desc']
             filters: 过滤条件，例如 'category_id = 1 AND status = "approved"'
+            highlight_pre_tag: 高亮开始标签
+            highlight_post_tag: 高亮结束标签
+            attributes_to_highlight: 需要高亮的字段列表
 
         Returns:
-            搜索结果字典
+            搜索结果字典（含高亮）
         """
         if not self._initialized or not self.client:
             logger.warning("Meilisearch未初始化，返回空结果")
@@ -271,7 +280,7 @@ class MeilisearchService:
             index = self.client.index(self.index_name)
 
             # 构建搜索参数
-            search_params = {
+            search_params: Dict[str, Any] = {
                 'limit': limit,
                 'offset': offset,
             }
@@ -292,8 +301,22 @@ class MeilisearchService:
             if filters:
                 filter_conditions.append(filters)
 
+            # 多标签过滤 (AND logic: tool must have ALL specified tags)
+            if tags:
+                for tag in tags:
+                    # Match tag in either English or Chinese tags array
+                    filter_conditions.append(f'(tags = "{tag}" OR tags_zh = "{tag}")')
+
             if filter_conditions:
                 search_params['filter'] = filter_conditions
+
+            # 高亮配置
+            if attributes_to_highlight is None:
+                attributes_to_highlight = ['name', 'name_zh', 'description', 'description_zh', 'tags', 'tags_zh']
+
+            search_params['attributesToHighlight'] = attributes_to_highlight
+            search_params['highlightPreTag'] = highlight_pre_tag
+            search_params['highlightPostTag'] = highlight_post_tag
 
             # 执行搜索
             search_results = index.search(query, search_params)
@@ -303,7 +326,8 @@ class MeilisearchService:
                 'estimatedTotalHits': search_results.get('estimatedTotalHits', 0),
                 'limit': limit,
                 'offset': offset,
-                'processingTimeMs': search_results.get('processingTimeMs', 0)
+                'processingTimeMs': search_results.get('processingTimeMs', 0),
+                'query': query,
             }
         except Exception as e:
             logger.error(f"Meilisearch搜索失败: {e}")
@@ -314,6 +338,54 @@ class MeilisearchService:
                 'offset': offset,
                 'processingTimeMs': 0
             }
+
+    async def get_suggestions(
+        self,
+        query: str,
+        limit: int = 5,
+    ) -> List[str]:
+        """
+        获取搜索建议（用于 autocomplete）
+        通过在索引的 name/name_zh 字段上做前缀匹配实现
+
+        Args:
+            query: 查询前缀
+            limit: 返回数量
+
+        Returns:
+            建议列表
+        """
+        if not self._initialized or not self.client:
+            return []
+
+        try:
+            index = self.client.index(self.index_name)
+            # 使用 search 方法获取前缀匹配结果
+            search_params = {
+                'limit': limit,
+                'attributesToRetrieve': ['name', 'name_zh'],
+                'filter': 'status = "approved"',
+            }
+            results = index.search(query, search_params)
+
+            suggestions: List[str] = []
+            seen = set()
+            for hit in results.get('hits', []):
+                name = hit.get('name', '')
+                name_zh = hit.get('name_zh', '')
+                if name and name not in seen:
+                    suggestions.append(name)
+                    seen.add(name)
+                if name_zh and name_zh not in seen:
+                    suggestions.append(name_zh)
+                    seen.add(name_zh)
+                if len(suggestions) >= limit:
+                    break
+
+            return suggestions[:limit]
+        except Exception as e:
+            logger.error(f"Meilisearch建议获取失败: {e}")
+            return []
 
     async def delete_tool(self, tool_id: int):
         """从索引中删除工具"""

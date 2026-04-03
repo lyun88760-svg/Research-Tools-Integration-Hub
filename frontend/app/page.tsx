@@ -5,6 +5,7 @@ import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { ToolCardV2 } from '@/components/tools/ToolCardV2';
 import { SearchModal } from '@/components/tools/SearchModal';
+import { AdvancedSearch } from '@/components/tools/AdvancedSearch';
 import { AIChatV2 } from '@/components/tools/AIChatV2';
 import { toolsApi, categoriesApi } from '@/lib/api';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -59,8 +60,9 @@ export default function Home() {
       <Header />
 
       {/* Replace Header search with Cmd+K Modal */}
-      <div className="fixed top-3 right-32 z-50">
+      <div className="fixed top-3 right-32 z-50 flex items-center gap-2">
         <SearchModal />
+        <AdvancedSearch />
       </div>
 
       <main className="flex-1">

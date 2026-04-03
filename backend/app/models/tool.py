@@ -89,7 +89,7 @@ class ToolTranslation(Base):
     description = Column(Text, nullable=True)
     tutorial_markdown = Column(Text, nullable=True)
     installation_guide = Column(Text, nullable=True)
-    tags = Column(ARRAY(String), nullable=True)
+    tags = Column(String(500), nullable=True)  # JSON string (SQLite compatible)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

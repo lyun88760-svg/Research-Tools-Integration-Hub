@@ -13,7 +13,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 
 from app.core.logging import log_api_request, log_error
 from app.core.rate_limit import rate_limit_middleware, API_RATE_LIMITS
-from app.core.security import get_current_user_optional
+
 
 
 def add_middleware(app):

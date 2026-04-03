@@ -40,24 +40,78 @@ export const useAuthStore = create<AuthState>()(
 // Favorites Store
 interface FavoritesState {
   ids: number[];
-  add: (id: number) => void;
-  remove: (id: number) => void;
+  isLoading: boolean;
+  isSynced: boolean;
+  fetchFromBackend: () => Promise<void>;
+  syncWithBackend: () => Promise<void>;
+  add: (id: number) => Promise<void>;
+  remove: (id: number) => Promise<void>;
   has: (id: number) => boolean;
-  toggle: (id: number) => void;
+  toggle: (id: number) => Promise<void>;
 }
+
+import { favoritesApi } from '@/lib/api';
 
 export const useFavoritesStore = create<FavoritesState>()(
   persist(
     (set, get) => ({
       ids: [],
-      add: (id) => set((state) => ({ ids: [...state.ids, id] })),
-      remove: (id) => set((state) => ({ ids: state.ids.filter((i) => i !== id) })),
+      isLoading: false,
+      isSynced: false,
+
+      fetchFromBackend: async () => {
+        const token = localStorage.getItem('token');
+        if (!token) {
+          set({ isSynced: true });
+          return;
+        }
+        set({ isLoading: true });
+        try {
+          const response = await favoritesApi.list();
+          const ids = (response.data.favorites || []).map((f: any) => f.tool_id);
+          set({ ids, isLoading: false, isSynced: true });
+        } catch {
+          set({ isLoading: false, isSynced: true });
+        }
+      },
+
+      syncWithBackend: async () => {
+        await get().fetchFromBackend();
+      },
+
+      add: async (id: number) => {
+        // Optimistic update
+        set((state) => ({ ids: [...state.ids, id] }));
+        const token = localStorage.getItem('token');
+        if (!token) return;
+        try {
+          await favoritesApi.add(id);
+        } catch {
+          // Rollback on error
+          set((state) => ({ ids: state.ids.filter((i) => i !== id) }));
+        }
+      },
+
+      remove: async (id: number) => {
+        // Optimistic update
+        set((state) => ({ ids: state.ids.filter((i) => i !== id) }));
+        const token = localStorage.getItem('token');
+        if (!token) return;
+        try {
+          await favoritesApi.remove(id);
+        } catch {
+          // Rollback on error
+          set((state) => ({ ids: [...state.ids, id] }));
+        }
+      },
+
       has: (id) => get().ids.includes(id),
-      toggle: (id) => {
+
+      toggle: async (id) => {
         if (get().ids.includes(id)) {
-          get().remove(id);
+          await get().remove(id);
         } else {
-          get().add(id);
+          await get().add(id);
         }
       },
     }),

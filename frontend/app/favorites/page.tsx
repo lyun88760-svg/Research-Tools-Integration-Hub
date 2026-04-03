@@ -4,23 +4,28 @@ import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { SearchModal } from '@/components/tools/SearchModal';
 import { AIChatV2 } from '@/components/tools/AIChatV2';
-import { ToolCardV2 } from '@/components/tools/ToolCardV2';
+import { ToolCard } from '@/components/tools/ToolCard';
 import { useFavoritesStore } from '@/lib/store';
 import { useEffect, useState } from 'react';
 import { toolsApi } from '@/lib/api';
 import type { Tool } from '@/types';
 
 export default function FavoritesPage() {
-  const { ids } = useFavoritesStore();
+  const { ids, fetchFromBackend } = useFavoritesStore();
   const [tools, setTools] = useState<Tool[]>([]);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    // Sync favorites from backend on mount
+    fetchFromBackend();
+  }, [fetchFromBackend]);
 
   useEffect(() => {
     const fetchTools = async () => {
       setLoading(true);
       try {
         const response = await toolsApi.list({ page_size: 100 });
-        const favoriteTools = (response.data || []).filter((t) => ids.includes(t.id));
+        const favoriteTools = (response.data || []).filter((t: Tool) => ids.includes(t.id));
         setTools(favoriteTools);
       } catch {
         setTools([]);
@@ -46,7 +51,7 @@ export default function FavoritesPage() {
         ) : tools.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {tools.map((tool) => (
-              <ToolCardV2 key={tool.id} tool={tool} />
+              <ToolCard key={tool.id} tool={tool} />
             ))}
           </div>
         ) : (
