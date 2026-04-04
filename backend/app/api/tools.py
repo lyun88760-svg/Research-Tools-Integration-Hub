@@ -136,104 +136,79 @@ async def get_tool_detail(
         lang = get_locale_from_header(accept_language)
         preferred_locales = [lang, "en"]
 
-    # Use raw SQL with async thread pool to avoid blocking event loop
-    import sqlite3
-    import os
-    db_path = os.environ.get("DATABASE_URL", "data/research_tools.db").replace("sqlite+aiosqlite:///", "")
+    async with async_session_maker() as db:
+        crud = ToolCRUD(db)
 
-    def fetch_tool_data():
-        conn = sqlite3.connect(db_path)
-        conn.row_factory = sqlite3.Row
-        try:
-            tool_row = conn.execute("SELECT * FROM tools WHERE id = ?", (tool_id,)).fetchone()
-            if not tool_row:
-                return None, None
-            tool_row = dict(tool_row)
-            trans_rows = conn.execute(
-                "SELECT * FROM tool_translations WHERE tool_id = ?",
-                (tool_id,)
-            ).fetchall()
-            # Update view count (fire-and-forget within same connection)
-            new_view_count = (tool_row['view_count'] or 0) + 1
-            conn.execute(
-                "UPDATE tools SET view_count = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-                (new_view_count, tool_id)
-            )
-            conn.commit()
-            return tool_row, [dict(t) for t in trans_rows], new_view_count
-        finally:
-            conn.close()
+        # Get tool with translations via CRUD layer (P0: removed raw sqlite3 from API layer)
+        tool = await crud.get_detail(tool_id, preferred_locales)
+        if not tool:
+            raise HTTPException(status_code=404, detail="Tool not found")
 
-    tool_row, trans_rows, new_view_count = await asyncio.to_thread(fetch_tool_data)
+        # Fire-and-forget: increment view count
+        asyncio.create_task(crud.increment_view_count(tool_id))
 
-    if not tool_row:
-        raise HTTPException(status_code=404, detail="Tool not found")
+        # Build translations data from ORM objects
+        translations_data = {t.locale: t for t in tool.translations}
+        en_t = translations_data.get("en")
+        zh_t = translations_data.get("zh")
 
-    # Build translations data
-    translations_data = {}
-    for t in trans_rows:
-        translations_data[t['locale']] = t
+        # Calculate rating_avg
+        rating_count = tool.rating_count or 0
+        rating_sum = tool.rating_sum or 0
+        rating_avg = rating_sum / rating_count if rating_count > 0 else 0.0
 
-    en_t = translations_data.get("en")
-    zh_t = translations_data.get("zh")
+        # Build share URL (prefer X-Forwarded-Host/Origin for correct frontend URL)
+        forward_host = request.headers.get('X-Forwarded-Host') or request.headers.get('Origin')
+        if forward_host:
+            proto = request.headers.get('X-Forwarded-Proto', 'http')
+            share_url = f"{proto}://{forward_host}/tools/{tool.id}"
+        else:
+            share_url = f"{request.url.scheme}://{request.url.netloc}/tools/{tool.id}"
 
-    # Calculate rating_avg
-    rating_count = tool_row['rating_count'] or 0
-    rating_sum = tool_row['rating_sum'] or 0
-    rating_avg = rating_sum / rating_count if rating_count > 0 else 0.0
+        # Build response from ORM object
+        response = ToolDetailResponse(
+            id=tool.id,
+            category_id=tool.category_id,
+            github_repo=tool.github_repo,
+            official_url=tool.official_url,
+            download_url=tool.download_url,
+            logo_url=tool.logo_url,
+            programming_language=tool.programming_language,
+            license=tool.license,
+            current_version=tool.current_version,
+            github_stars=tool.github_stars or 0,
+            github_forks=tool.github_forks or 0,
+            github_watchers=tool.github_watchers or 0,
+            download_count=tool.download_count or 0,
+            view_count=tool.view_count + 1,  # optimistic increment
+            rating_count=rating_count,
+            rating_sum=rating_sum,
+            is_featured=bool(tool.is_featured),
+            is_verified=bool(tool.is_verified),
+            status=tool.status,
+            created_by=tool.created_by,
+            approved_by=tool.approved_by,
+            created_at=tool.created_at,
+            updated_at=tool.updated_at,
+            rating_avg=rating_avg,
+            # CSDN 教程链接
+            csdn_install_url=tool.csdn_install_url,
+            csdn_usage_url=tool.csdn_usage_url,
+            csdn_install_title=tool.csdn_install_title,
+            csdn_usage_title=tool.csdn_usage_title,
+            name_en=en_t.name if en_t else None,
+            name_zh=zh_t.name if zh_t else None,
+            description_en=en_t.description if en_t else None,
+            description_zh=zh_t.description if zh_t else None,
+            tutorial_markdown_en=en_t.tutorial_markdown if en_t else None,
+            tutorial_markdown_zh=zh_t.tutorial_markdown if zh_t else None,
+            tags_en=en_t.tags if en_t else None,
+            tags_zh=zh_t.tags if zh_t else None,
+            # 分享链接
+            share_url=share_url,
+        )
 
-    # Build share URL (prefer X-Forwarded-Host/Origin for correct frontend URL)
-    forward_host = request.headers.get('X-Forwarded-Host') or request.headers.get('Origin')
-    if forward_host:
-        proto = request.headers.get('X-Forwarded-Proto', 'http')
-        share_url = f"{proto}://{forward_host}/tools/{tool_row['id']}"
-    else:
-        share_url = f"{request.url.scheme}://{request.url.netloc}/tools/{tool_row['id']}"
-
-    # Build response
-    response = ToolDetailResponse(
-        id=tool_row['id'],
-        category_id=tool_row['category_id'],
-        github_repo=tool_row['github_repo'],
-        official_url=tool_row['official_url'],
-        download_url=tool_row['download_url'],
-        logo_url=tool_row['logo_url'],
-        programming_language=tool_row['programming_language'],
-        license=tool_row['license'],
-        current_version=tool_row['current_version'],
-        github_stars=tool_row['github_stars'] or 0,
-        github_forks=tool_row['github_forks'] or 0,
-        github_watchers=tool_row['github_watchers'] or 0,
-        download_count=tool_row['download_count'] or 0,
-        view_count=new_view_count,
-        rating_count=rating_count,
-        rating_sum=rating_sum,
-        is_featured=bool(tool_row['is_featured']),
-        is_verified=bool(tool_row['is_verified']),
-        status=tool_row['status'],
-        created_by=tool_row['created_by'],
-        approved_by=tool_row['approved_by'],
-        created_at=tool_row['created_at'],
-        updated_at=tool_row['updated_at'],
-        rating_avg=rating_avg,
-        # CSDN 教程链接
-        csdn_install_url=tool_row.get('csdn_install_url'),
-        csdn_usage_url=tool_row.get('csdn_usage_url'),
-        csdn_install_title=tool_row.get('csdn_install_title'),
-        csdn_usage_title=tool_row.get('csdn_usage_title'),
-        name_en=en_t['name'] if en_t else None,
-        name_zh=zh_t['name'] if zh_t else None,
-        description_en=en_t['description'] if en_t else None,
-        description_zh=zh_t['description'] if zh_t else None,
-        tutorial_markdown_en=en_t['tutorial_markdown'] if en_t else None,
-        tutorial_markdown_zh=zh_t['tutorial_markdown'] if zh_t else None,
-        tags_en=en_t['tags'] if en_t else None,
-        tags_zh=zh_t['tags'] if zh_t else None,
-        # 分享链接
-        share_url=share_url,
-    )
-
-    return response
+        return response
 
 
 # =====================================================
@@ -462,19 +437,9 @@ async def update_tool(
 @router.post("/{tool_id}/view")
 async def increment_tool_view(tool_id: int):
     """增加工具点击量"""
-    import sqlite3
-    import os
-    db_path = os.environ.get("DATABASE_URL", "data/research_tools.db").replace("sqlite+aiosqlite:///", "")
-
-    def do_update():
-        conn = sqlite3.connect(db_path)
-        try:
-            conn.execute("UPDATE tools SET view_count = view_count + 1 WHERE id = ?", (tool_id,))
-            conn.commit()
-        finally:
-            conn.close()
-
-    await asyncio.to_thread(do_update)
+    async with async_session_maker() as db:
+        crud = ToolCRUD(db)
+        await crud.increment_view_count(tool_id)
     return {"status": "success", "message": "View count incremented"}
 
 

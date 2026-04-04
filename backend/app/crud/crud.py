@@ -7,6 +7,7 @@ import json
 import sqlite3
 from typing import Optional, List, Tuple, Any
 from sqlalchemy import select, func, desc, asc, and_, or_
+from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.tool import Tool, ToolTranslation, Category, Comment
@@ -178,13 +179,17 @@ class ToolCRUD:
         if preferred_locales is None:
             preferred_locales = ["en", "zh"]
 
-        # Get tool basic info
-        tool = await self.get_by_id(tool_id)
+        # Eagerly load tool with translations using selectinload
+        stmt = (
+            select(Tool)
+            .options(selectinload(Tool.translations))
+            .where(Tool.id == tool_id)
+        )
+        result = await self.db.execute(stmt)
+        tool = result.scalar_one_or_none()
+
         if not tool:
             return None
-
-        # Refresh to ensure all attributes are loaded
-        await self.db.refresh(tool)
 
         return tool
 
@@ -329,8 +334,8 @@ class VectorSearch:
     def __init__(self, db_path: str = None):
         """初始化向量搜索器"""
         if db_path is None:
-            from pathlib import Path
-            db_path = Path(__file__).parent.parent.parent.parent / "data" / "research_tools.db"
+            from app.core.config import settings
+            db_path = settings.SQLite_DB_PATH
 
         self.db_path = str(db_path)
         self.embedding_dim = 1536  # OpenAI ada-002

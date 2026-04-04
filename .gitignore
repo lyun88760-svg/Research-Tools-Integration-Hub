@@ -38,8 +38,12 @@ logs/
 *.log
 
 # Environment
+.env
 .env.local
 .env.*.local
+
+# Local data
+data/
 
 # Test coverage
 .coverage

@@ -19,8 +19,9 @@ class MeilisearchService:
 
     def __init__(self):
         """初始化Meilisearch客户端"""
-        self.url = "http://localhost:7700"
-        self.api_key = ""  # 默认无密钥
+        from app.core.config import settings as _settings
+        self.url = _settings.MEILISEARCH_URL or "http://localhost:7700"
+        self.api_key = _settings.MEILISEARCH_KEY or ""  # 默认无密钥
         self.client: Optional[Client] = None
         self.index_name = "tools"
         self._initialized = False

@@ -367,7 +367,8 @@ class ToolRepository(BaseRepository[Tool]):
             stmt = stmt.where(Tool.category_id == category_id)
 
         # 按平均评分排序（需要计算）
-        stmt = stmt.order_by(
+        # rating_count > 0 保证除数不为零
+        stmt = stmt.where(Tool.rating_count > 0).order_by(
             desc(Tool.rating_sum / Tool.rating_count)
         ).limit(limit)
 

@@ -52,7 +52,8 @@ class EmbeddingService:
 
     def __init__(self, db_path: str = None):
         if db_path is None:
-            db_path = Path(__file__).parent.parent.parent.parent / "data" / "research_tools.db"
+            from app.core.config import settings
+            db_path = settings.SQLite_DB_PATH
         self.db_path = str(db_path)
         self.embedding_dim = 1536  # OpenAI ada-002
 
@@ -78,9 +79,10 @@ class EmbeddingService:
 
     def create_embedding(self, text: str) -> Optional[List[float]]:
         """
-        创建文本嵌入
+        创建文本嵌入 (同步版本 - 仅用于非异步上下文)
 
         使用 OpenAI API (如果配置了)
+        注意: 在异步上下文中请使用 create_embedding_async
 
         Args:
             text: 输入文本
@@ -89,22 +91,32 @@ class EmbeddingService:
             向量列表 or None
         """
         try:
+            import random
             api_key, api_base = get_openai_config_sync()
             from app.core.config import settings
 
             if not api_key:
                 print("[WARN] OpenAI API key not configured, using random embedding")
                 # 降级方案: 返回随机向量
-                import random
                 return [random.random() for _ in range(self.embedding_dim)]
+
+            # 检查是否已有事件循环运行
+            try:
+                loop = asyncio.get_event_loop()
+                if loop.is_running():
+                    # 在已有事件循环的上下文中，使用随机向量作为降级方案
+                    # 正确做法是调用 create_embedding_async
+                    print("[WARN] Nested event loop detected, using random embedding")
+                    return [random.random() for _ in range(self.embedding_dim)]
+            except RuntimeError:
+                pass  # 没有事件循环，正常执行
 
             from openai import AsyncOpenAI
 
             client = AsyncOpenAI(api_key=api_key, base_url=api_base)
 
-            # 同步调用
-            loop = asyncio.get_event_loop()
-            response = loop.run_until_complete(
+            # 使用 asyncio.run() 创建新事件循环 (仅在没有运行中循环时有效)
+            response = asyncio.run(
                 client.embeddings.create(
                     model=settings.EMBEDDING_MODEL,
                     input=text

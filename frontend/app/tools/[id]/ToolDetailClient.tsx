@@ -40,15 +40,15 @@ interface CommentResponse {
   id: number;
   tool_id: number;
   user_id: number;
-  parent_id: number | null;
-  rating: number | null;
+  parent_id?: number;
+  rating?: number;
   content: string;
-  is_edited: boolean;
-  is_pinned: boolean;
-  is_deleted: boolean;
+  is_edited?: boolean;
+  is_pinned?: boolean;
+  is_deleted?: boolean;
   created_at: string;
-  updated_at: string;
-  user: {
+  updated_at?: string;
+  user?: {
     id: number;
     username: string;
     avatar_url: string | null;

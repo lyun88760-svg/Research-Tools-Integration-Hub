@@ -78,7 +78,8 @@ class SQLiteVectorSearch:
 
     def __init__(self, db_path: str = None):
         if db_path is None:
-            db_path = Path(__file__).parent.parent.parent / "data" / "research_tools.db"
+            from app.core.config import settings
+            db_path = settings.SQLite_DB_PATH
         self.db_path = str(db_path)
         self.embedding_dim = 1536  # OpenAI ada-002 dimension
 
