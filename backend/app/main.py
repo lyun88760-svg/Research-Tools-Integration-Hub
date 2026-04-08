@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings as app_settings
-from app.db.database import init_db, async_session_maker
+from app.db.database import DATABASE_URL, init_db, async_session_maker
 from app.services.github_sync_service import scheduler_manager
 from app.services.redis_service import redis_service
 from app.services.meilisearch_service import meilisearch_service
@@ -142,7 +142,7 @@ async def root():
         "name": app_settings.APP_NAME,
         "version": "1.0.0",
         "status": "running",
-        "database": "SQLite"
+        "database": "sqlite" if DATABASE_URL.lower().startswith("sqlite") else "postgresql"
     }
 
 

@@ -1,162 +1,103 @@
-"""
-用户收藏 API
-"""
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
-from typing import List
+"""User favorites API."""
 
-from app.core.security import get_current_user, TokenData
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import and_, select
+
+from app.core.security import TokenData, get_current_user
+from app.db.database import async_session_maker
+from app.models.tool import Tool, ToolTranslation
+from app.models.user_activity import UserFavorite
 
 router = APIRouter(prefix="/api/favorites", tags=["favorites"])
 
 
-# =====================================================
-# Schemas
-# =====================================================
-class FavoriteResponse(BaseModel):
-    id: int
-    tool_id: int
-    user_id: int
-    created_at: str
-
-
-# =====================================================
-# 数据库操作
-# =====================================================
-def get_db():
-    """获取数据库连接"""
-    import sqlite3
-    db_path = "data/research_tools.db"
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    return conn
-
-
-# =====================================================
-# API Endpoints
-# =====================================================
 @router.get("", response_model=dict)
 async def get_favorites(current_user: TokenData = Depends(get_current_user)):
-    """获取当前用户的所有收藏"""
-    conn = get_db()
-    cursor = conn.cursor()
+    """Return all favorites for the current user."""
+    async with async_session_maker() as db:
+        stmt = (
+            select(UserFavorite, Tool, ToolTranslation)
+            .join(Tool, Tool.id == UserFavorite.tool_id)
+            .outerjoin(
+                ToolTranslation,
+                and_(ToolTranslation.tool_id == Tool.id, ToolTranslation.locale == "zh"),
+            )
+            .where(UserFavorite.user_id == current_user.user_id)
+            .order_by(UserFavorite.created_at.desc())
+        )
+        rows = (await db.execute(stmt)).all()
 
-    # 获取用户收藏的工具ID列表
-    favorites = cursor.execute("""
-        SELECT uf.id, uf.tool_id, uf.created_at,
-               tt.name, tt.description, tt.tags,
-               t.github_stars, t.current_version, t.logo_url,
-               t.github_repo
-        FROM user_favorites uf
-        JOIN tools t ON uf.tool_id = t.id
-        LEFT JOIN tool_translations tt ON t.id = tt.tool_id AND tt.locale = 'zh'
-        WHERE uf.user_id = ?
-        ORDER BY uf.created_at DESC
-    """, (current_user.user_id,)).fetchall()
+    favorites = []
+    for favorite, tool, translation in rows:
+        favorites.append(
+            {
+                "id": favorite.id,
+                "tool_id": favorite.tool_id,
+                "created_at": favorite.created_at.isoformat() if favorite.created_at else None,
+                "tool": {
+                    "id": tool.id,
+                    "name": translation.name if translation else None,
+                    "description": translation.description if translation else None,
+                    "tags": translation.tags if translation else None,
+                    "github_stars": tool.github_stars,
+                    "current_version": tool.current_version,
+                    "logo_url": tool.logo_url,
+                    "github_repo": tool.github_repo,
+                },
+            }
+        )
 
-    conn.close()
-
-    result = []
-    for row in favorites:
-        item = dict(row)
-        # 构造简化的工具对象
-        item["tool"] = {
-            "id": row["tool_id"],
-            "name": row["name"],
-            "description": row["description"],
-            "tags": row["tags"],
-            "github_stars": row["github_stars"],
-            "current_version": row["current_version"],
-            "logo_url": row["logo_url"],
-            "github_repo": row["github_repo"],
-        }
-        result.append(item)
-
-    return {"favorites": result}
+    return {"favorites": favorites}
 
 
 @router.post("/{tool_id}")
-async def add_favorite(
-    tool_id: int,
-    current_user: TokenData = Depends(get_current_user)
-):
-    """添加收藏"""
-    import sqlite3
-    from datetime import datetime
+async def add_favorite(tool_id: int, current_user: TokenData = Depends(get_current_user)):
+    """Add a tool to the current user's favorites."""
+    async with async_session_maker() as db:
+        tool = await db.get(Tool, tool_id)
+        if not tool:
+            raise HTTPException(status_code=404, detail="Tool not found")
 
-    conn = get_db()
-    cursor = conn.cursor()
+        stmt = select(UserFavorite).where(
+            UserFavorite.user_id == current_user.user_id,
+            UserFavorite.tool_id == tool_id,
+        )
+        existing = (await db.execute(stmt)).scalar_one_or_none()
+        if existing:
+            return {"status": "success", "message": "Already favorited"}
 
-    # 检查工具是否存在
-    tool = cursor.execute("SELECT id FROM tools WHERE id = ?", (tool_id,)).fetchone()
-    if not tool:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Tool not found")
-
-    # 检查是否已经收藏
-    existing = cursor.execute("""
-        SELECT id FROM user_favorites WHERE user_id = ? AND tool_id = ?
-    """, (current_user.user_id, tool_id)).fetchone()
-
-    if existing:
-        conn.close()
-        return {"status": "success", "message": "Already favorited"}
-
-    # 添加收藏
-    now = datetime.utcnow().isoformat()
-    cursor.execute("""
-        INSERT INTO user_favorites (user_id, tool_id, created_at)
-        VALUES (?, ?, ?)
-    """, (current_user.user_id, tool_id, now))
-
-    conn.commit()
-    conn.close()
+        db.add(UserFavorite(user_id=current_user.user_id, tool_id=tool_id))
+        await db.commit()
 
     return {"status": "success", "message": "Added to favorites"}
 
 
 @router.delete("/{tool_id}")
-async def remove_favorite(
-    tool_id: int,
-    current_user: TokenData = Depends(get_current_user)
-):
-    """取消收藏"""
-    conn = get_db()
-    cursor = conn.cursor()
+async def remove_favorite(tool_id: int, current_user: TokenData = Depends(get_current_user)):
+    """Remove a favorite for the current user."""
+    async with async_session_maker() as db:
+        stmt = select(UserFavorite).where(
+            UserFavorite.user_id == current_user.user_id,
+            UserFavorite.tool_id == tool_id,
+        )
+        existing = (await db.execute(stmt)).scalar_one_or_none()
+        if not existing:
+            raise HTTPException(status_code=404, detail="Favorite not found")
 
-    # 检查是否已收藏
-    existing = cursor.execute("""
-        SELECT id FROM user_favorites WHERE user_id = ? AND tool_id = ?
-    """, (current_user.user_id, tool_id)).fetchone()
-
-    if not existing:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Favorite not found")
-
-    # 删除收藏
-    cursor.execute("""
-        DELETE FROM user_favorites WHERE user_id = ? AND tool_id = ?
-    """, (current_user.user_id, tool_id))
-
-    conn.commit()
-    conn.close()
+        await db.delete(existing)
+        await db.commit()
 
     return {"status": "success", "message": "Removed from favorites"}
 
 
 @router.get("/check/{tool_id}")
-async def check_favorite(
-    tool_id: int,
-    current_user: TokenData = Depends(get_current_user)
-):
-    """检查是否已收藏"""
-    conn = get_db()
-    cursor = conn.cursor()
+async def check_favorite(tool_id: int, current_user: TokenData = Depends(get_current_user)):
+    """Check whether the user has favorited a tool."""
+    async with async_session_maker() as db:
+        stmt = select(UserFavorite.id).where(
+            UserFavorite.user_id == current_user.user_id,
+            UserFavorite.tool_id == tool_id,
+        )
+        favorite_id = (await db.execute(stmt)).scalar_one_or_none()
 
-    existing = cursor.execute("""
-        SELECT id FROM user_favorites WHERE user_id = ? AND tool_id = ?
-    """, (current_user.user_id, tool_id)).fetchone()
-
-    conn.close()
-
-    return {"is_favorited": existing is not None}
+    return {"is_favorited": favorite_id is not None}

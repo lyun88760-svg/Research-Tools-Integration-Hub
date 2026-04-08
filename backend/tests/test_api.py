@@ -10,6 +10,8 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 
+pytestmark = pytest.mark.usefixtures("populated_test_db")
+
 
 class TestHealthCheck:
     """健康检查测试"""

@@ -12,6 +12,7 @@ import time
 import asyncio
 from datetime import datetime, timedelta
 from collections import deque
+from sqlalchemy import text
 from prometheus_fastapi_instrumentator import Instrumentator, metrics
 from prometheus_fastapi_instrumentator.metrics import Info
 from prometheus_client import Counter, Histogram, Gauge, generate_latest, CONTENT_TYPE_LATEST
@@ -185,7 +186,7 @@ async def _update_system_metrics_loop():
             try:
                 from app.db.database import async_session_maker
                 async with async_session_maker() as db:
-                    await db.execute("SELECT 1")
+                    await db.execute(text("SELECT 1"))
                 DATABASE_CONNECTION_STATUS.set(1)
             except Exception:
                 DATABASE_CONNECTION_STATUS.set(0)
@@ -306,7 +307,7 @@ async def health_check():
     try:
         from app.db.database import async_session_maker
         async with async_session_maker() as db:
-            result = await db.execute("SELECT 1")
+            result = await db.execute(text("SELECT 1"))
             result.fetchone()
         services_status["database"] = {
             "status": "healthy",
@@ -420,7 +421,7 @@ async def readiness_probe():
     try:
         from app.db.database import async_session_maker
         async with async_session_maker() as db:
-            await db.execute("SELECT 1")
+            await db.execute(text("SELECT 1"))
         db_ready = True
     except:
         db_ready = False

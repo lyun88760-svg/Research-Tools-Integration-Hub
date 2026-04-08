@@ -1,16 +1,18 @@
-from fastapi import APIRouter, Depends, HTTPException, Header
-from pydantic import BaseModel
-from typing import Optional, List
 from datetime import datetime
+from typing import List, Optional
 
-from app.core.security import get_current_user, TokenData
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import and_, select
+
+from app.core.security import TokenData, get_current_user
+from app.db.database import async_session_maker
+from app.models.tool import Comment, Tool
+from app.models.user import User
 
 router = APIRouter(prefix="/api/tools", tags=["comments"])
 
 
-# =====================================================
-# Schemas
-# =====================================================
 class CommentCreate(BaseModel):
     content: str
     rating: Optional[int] = None
@@ -38,269 +40,178 @@ class CommentResponse(BaseModel):
     replies: Optional[List[dict]] = None
 
 
-# =====================================================
-# API Endpoints
-# =====================================================
+def _build_comment_payload(comment: Comment, user: Optional[User], replies: Optional[list] = None) -> dict:
+    return {
+        "id": comment.id,
+        "tool_id": comment.tool_id,
+        "user_id": comment.user_id,
+        "parent_id": comment.parent_id,
+        "rating": comment.rating,
+        "content": comment.content,
+        "is_edited": bool(comment.is_edited),
+        "is_pinned": bool(comment.is_pinned),
+        "is_deleted": bool(comment.is_deleted),
+        "created_at": comment.created_at.isoformat() if comment.created_at else "",
+        "updated_at": comment.updated_at.isoformat() if comment.updated_at else "",
+        "user": {
+            "id": user.id if user else comment.user_id,
+            "username": user.username if user else None,
+            "avatar_url": user.avatar_url if user else None,
+        },
+        "replies": replies,
+    }
+
+
 @router.get("/{tool_id}/comments", response_model=dict)
-async def get_tool_comments(
-    tool_id: int,
-    page: int = 1,
-    limit: int = 20,
-):
-    """获取工具的评论列表"""
-    import sqlite3
-
-    db_path = "data/research_tools.db"
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-
-    # 获取评论
+async def get_tool_comments(tool_id: int, page: int = 1, limit: int = 20):
+    """List top-level comments and replies for a tool."""
     offset = (page - 1) * limit
-    comments = conn.execute("""
-        SELECT c.*, u.username, u.avatar_url
-        FROM comments c
-        LEFT JOIN users u ON c.user_id = u.id
-        WHERE c.tool_id = ? AND c.parent_id IS NULL AND c.is_deleted = 0
-        ORDER BY c.created_at DESC
-        LIMIT ? OFFSET ?
-    """, (tool_id, limit, offset)).fetchall()
 
-    # 获取总数
-    total = conn.execute("""
-        SELECT COUNT(*) FROM comments
-        WHERE tool_id = ? AND parent_id IS NULL AND is_deleted = 0
-    """, (tool_id,)).fetchone()[0]
+    async with async_session_maker() as db:
+        comments_stmt = (
+            select(Comment, User)
+            .join(User, User.id == Comment.user_id, isouter=True)
+            .where(
+                Comment.tool_id == tool_id,
+                Comment.parent_id.is_(None),
+                Comment.is_deleted.is_(False),
+            )
+            .order_by(Comment.is_pinned.desc(), Comment.created_at.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        comment_rows = (await db.execute(comments_stmt)).all()
 
-    conn.close()
+        total_stmt = select(Comment.id).where(
+            Comment.tool_id == tool_id,
+            Comment.parent_id.is_(None),
+            Comment.is_deleted.is_(False),
+        )
+        total = len((await db.execute(total_stmt)).scalars().all())
 
-    result = []
-    for row in comments:
-        comment_dict = dict(row)
-        comment_dict["user"] = {
-            "id": row["user_id"],
-            "username": row["username"],
-            "avatar_url": row["avatar_url"]
-        }
+        parent_ids = [comment.id for comment, _ in comment_rows]
+        replies_by_parent = {}
+        if parent_ids:
+            replies_stmt = (
+                select(Comment, User)
+                .join(User, User.id == Comment.user_id, isouter=True)
+                .where(
+                    Comment.parent_id.in_(parent_ids),
+                    Comment.is_deleted.is_(False),
+                )
+                .order_by(Comment.created_at.asc())
+            )
+            for reply, user in (await db.execute(replies_stmt)).all():
+                replies_by_parent.setdefault(reply.parent_id, []).append(
+                    _build_comment_payload(reply, user, replies=None)
+                )
 
-        # 获取回复
-        conn2 = sqlite3.connect(db_path)
-        conn2.row_factory = sqlite3.Row
-        replies = conn2.execute("""
-            SELECT c.*, u.username, u.avatar_url
-            FROM comments c
-            LEFT JOIN users u ON c.user_id = u.id
-            WHERE c.parent_id = ? AND c.is_deleted = 0
-            ORDER BY c.created_at ASC
-        """, (row["id"],)).fetchall()
+    comments = []
+    for comment, user in comment_rows:
+        comments.append(
+            _build_comment_payload(
+                comment,
+                user,
+                replies=replies_by_parent.get(comment.id, []),
+            )
+        )
 
-        if replies:
-            comment_dict["replies"] = []
-            for reply in replies:
-                reply_dict = dict(reply)
-                reply_dict["user"] = {
-                    "id": reply["user_id"],
-                    "username": reply["username"],
-                    "avatar_url": reply["avatar_url"]
-                }
-                comment_dict["replies"].append(reply_dict)
-
-        conn2.close()
-        result.append(comment_dict)
-
-    return {"comments": result, "total": total}
+    return {"comments": comments, "total": total}
 
 
 @router.post("/{tool_id}/comments", response_model=CommentResponse)
 async def create_comment(
     tool_id: int,
     comment: CommentCreate,
-    current_user: TokenData = Depends(get_current_user)
+    current_user: TokenData = Depends(get_current_user),
 ):
-    """添加评论"""
-    import sqlite3
-    from datetime import datetime
+    """Create a comment for a tool."""
+    async with async_session_maker() as db:
+        tool = await db.get(Tool, tool_id)
+        if not tool:
+            raise HTTPException(status_code=404, detail="Tool not found")
 
-    db_path = "data/research_tools.db"
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
+        new_comment = Comment(
+            tool_id=tool_id,
+            user_id=current_user.user_id,
+            parent_id=comment.parent_id,
+            rating=comment.rating,
+            content=comment.content,
+            is_deleted=False,
+        )
+        db.add(new_comment)
 
-    # 验证工具存在
-    tool = cursor.execute("SELECT id FROM tools WHERE id = ?", (tool_id,)).fetchone()
-    if not tool:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Tool not found")
+        if comment.rating is not None:
+            tool.rating_count = (tool.rating_count or 0) + 1
+            tool.rating_sum = (tool.rating_sum or 0) + comment.rating
 
-    # 创建评论
-    now = datetime.utcnow().isoformat()
-    cursor.execute("""
-        INSERT INTO comments (tool_id, user_id, parent_id, rating, content, is_deleted, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, 0, ?, ?)
-    """, (tool_id, current_user.user_id, comment.parent_id, comment.rating, comment.content, now, now))
+        await db.commit()
+        await db.refresh(new_comment)
 
-    comment_id = cursor.lastrowid
-
-    # 如果有评分，更新工具的评分统计
-    if comment.rating:
-        cursor.execute("""
-            UPDATE tools
-            SET rating_count = rating_count + 1,
-                rating_sum = rating_sum + ?
-            WHERE id = ?
-        """, (comment.rating, tool_id))
-
-    conn.commit()
-
-    # 获取创建的评论
-    new_comment = cursor.execute("""
-        SELECT c.*, u.username, u.avatar_url
-        FROM comments c
-        LEFT JOIN users u ON c.user_id = u.id
-        WHERE c.id = ?
-    """, (comment_id,)).fetchone()
-
-    # 转换为字典
-    new_comment = dict(new_comment) if new_comment else {}
-
-    conn.close()
-
-    return {
-        "id": new_comment.get("id"),
-        "tool_id": new_comment.get("tool_id"),
-        "user_id": new_comment.get("user_id"),
-        "parent_id": new_comment.get("parent_id"),
-        "rating": new_comment.get("rating"),
-        "content": new_comment.get("content"),
-        "is_edited": bool(new_comment.get("is_edited")),
-        "is_pinned": bool(new_comment.get("is_pinned")),
-        "is_deleted": bool(new_comment.get("is_deleted")),
-        "created_at": new_comment.get("created_at"),
-        "updated_at": new_comment.get("updated_at"),
-        "user": {
-            "id": new_comment.get("user_id"),
-            "username": new_comment.get("username"),
-            "avatar_url": new_comment.get("avatar_url")
-        }
-    }
+        user = await db.get(User, current_user.user_id)
+        return _build_comment_payload(new_comment, user, replies=None)
 
 
 @router.put("/comments/{comment_id}", response_model=CommentResponse)
 async def update_comment(
     comment_id: int,
     comment: CommentUpdate,
-    current_user: TokenData = Depends(get_current_user)
+    current_user: TokenData = Depends(get_current_user),
 ):
-    """更新评论"""
-    import sqlite3
-    from datetime import datetime
+    """Update the current user's comment."""
+    async with async_session_maker() as db:
+        stmt = select(Comment).where(
+            Comment.id == comment_id,
+            Comment.user_id == current_user.user_id,
+            Comment.is_deleted.is_(False),
+        )
+        existing = (await db.execute(stmt)).scalar_one_or_none()
+        if not existing:
+            raise HTTPException(status_code=404, detail="Comment not found or access denied")
 
-    db_path = "data/research_tools.db"
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
+        if comment.rating is not None and comment.rating != existing.rating:
+            tool = await db.get(Tool, existing.tool_id)
+            old_rating = existing.rating
+            if old_rating is None:
+                tool.rating_count = (tool.rating_count or 0) + 1
+                tool.rating_sum = (tool.rating_sum or 0) + comment.rating
+            else:
+                tool.rating_sum = (tool.rating_sum or 0) - old_rating + comment.rating
+            existing.rating = comment.rating
 
-    # 验证评论存在且属于当前用户
-    existing = cursor.execute("""
-        SELECT * FROM comments WHERE id = ? AND user_id = ? AND is_deleted = 0
-    """, (comment_id, current_user.user_id)).fetchone()
+        if comment.content is not None:
+            existing.content = comment.content
 
-    if not existing:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Comment not found or access denied")
+        existing.is_edited = True
+        existing.updated_at = datetime.utcnow()
 
-    # 更新评分时需要调整工具的评分统计
-    if comment.rating is not None and comment.rating != existing["rating"]:
-        old_rating = existing["rating"] or 0
-        diff = comment.rating - old_rating
-        cursor.execute("""
-            UPDATE tools SET rating_sum = rating_sum + ? WHERE id = ?
-        """, (diff, existing["tool_id"]))
+        await db.commit()
+        await db.refresh(existing)
 
-    # 更新评论
-    now = datetime.utcnow().isoformat()
-    cursor.execute("""
-        UPDATE comments
-        SET content = COALESCE(?, content),
-            rating = COALESCE(?, rating),
-            is_edited = 1,
-            updated_at = ?
-        WHERE id = ?
-    """, (comment.content, comment.rating, now, comment_id))
-
-    # 返回更新后的完整评论，满足 response_model
-    updated_comment = cursor.execute("""
-        SELECT c.*, u.username, u.avatar_url
-        FROM comments c
-        LEFT JOIN users u ON c.user_id = u.id
-        WHERE c.id = ?
-    """, (comment_id,)).fetchone()
-
-    conn.commit()
-    conn.close()
-
-    if not updated_comment:
-        raise HTTPException(status_code=404, detail="Comment not found after update")
-
-    updated = dict(updated_comment)
-    return {
-        "id": updated.get("id"),
-        "tool_id": updated.get("tool_id"),
-        "user_id": updated.get("user_id"),
-        "parent_id": updated.get("parent_id"),
-        "rating": updated.get("rating"),
-        "content": updated.get("content"),
-        "is_edited": bool(updated.get("is_edited")),
-        "is_pinned": bool(updated.get("is_pinned")),
-        "is_deleted": bool(updated.get("is_deleted")),
-        "created_at": updated.get("created_at"),
-        "updated_at": updated.get("updated_at"),
-        "user": {
-            "id": updated.get("user_id"),
-            "username": updated.get("username"),
-            "avatar_url": updated.get("avatar_url")
-        }
-    }
+        user = await db.get(User, current_user.user_id)
+        return _build_comment_payload(existing, user, replies=None)
 
 
 @router.delete("/comments/{comment_id}")
-async def delete_comment(
-    comment_id: int,
-    current_user: TokenData = Depends(get_current_user)
-):
-    """删除评论"""
-    import sqlite3
+async def delete_comment(comment_id: int, current_user: TokenData = Depends(get_current_user)):
+    """Soft-delete the current user's comment."""
+    async with async_session_maker() as db:
+        stmt = select(Comment).where(
+            Comment.id == comment_id,
+            Comment.user_id == current_user.user_id,
+        )
+        existing = (await db.execute(stmt)).scalar_one_or_none()
+        if not existing:
+            raise HTTPException(status_code=404, detail="Comment not found or access denied")
 
-    db_path = "data/research_tools.db"
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
+        existing.is_deleted = True
+        existing.deleted_at = datetime.utcnow()
 
-    # 验证评论存在且属于当前用户
-    existing = cursor.execute("""
-        SELECT * FROM comments WHERE id = ? AND user_id = ?
-    """, (comment_id, current_user.user_id)).fetchone()
+        if existing.rating is not None:
+            tool = await db.get(Tool, existing.tool_id)
+            tool.rating_count = max((tool.rating_count or 0) - 1, 0)
+            tool.rating_sum = max((tool.rating_sum or 0) - existing.rating, 0)
 
-    if not existing:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Comment not found or access denied")
-
-    # 软删除
-    from datetime import datetime
-    now = datetime.utcnow().isoformat()
-    cursor.execute("""
-        UPDATE comments SET is_deleted = 1, deleted_at = ? WHERE id = ?
-    """, (now, comment_id))
-
-    # 如果有评分，减少工具的评分统计
-    if existing["rating"] is not None:
-        cursor.execute("""
-            UPDATE tools
-            SET rating_count = rating_count - 1,
-                rating_sum = rating_sum - ?
-            WHERE id = ?
-        """, (existing["rating"], existing["tool_id"]))
-
-    conn.commit()
-    conn.close()
+        await db.commit()
 
     return {"status": "success"}

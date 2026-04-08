@@ -11,28 +11,35 @@ from pathlib import Path
 import asyncio
 
 
-def get_openai_config_sync() -> tuple:
-    """获取 OpenAI 配置，优先从数据库读取（同步版本）"""
+def _uses_sqlite_backend() -> bool:
+    """Return True when the application is using SQLite as the primary database."""
+    from app.db.database import DATABASE_URL
+
+    return DATABASE_URL.lower().startswith("sqlite")
+
+
+def get_openai_config_sync() -> tuple[str, str]:
+    """Read OpenAI settings from the active SQLite database when available."""
     from app.core.config import settings
+
+    if not _uses_sqlite_backend():
+        return settings.OPENAI_API_KEY or "", settings.OPENAI_API_BASE or ""
+
     try:
-        import sqlite3
-        db_path = Path(__file__).parent.parent.parent / "data" / "research_tools.db"
-        conn = sqlite3.connect(str(db_path))
+        from app.db.database import DB_PATH
+
+        conn = sqlite3.connect(str(DB_PATH))
         cursor = conn.cursor()
 
-        # 获取 API Key
         cursor.execute("SELECT value FROM system_settings WHERE key = 'OPENAI_API_KEY'")
         row = cursor.fetchone()
         api_key = row[0] if row else None
 
-        # 获取 API Base
         cursor.execute("SELECT value FROM system_settings WHERE key = 'OPENAI_API_BASE'")
         row = cursor.fetchone()
         api_base = row[0] if row else None
-
         conn.close()
 
-        # fallback 到环境变量
         if not api_key:
             api_key = settings.OPENAI_API_KEY
         if not api_base:
@@ -58,7 +65,10 @@ class EmbeddingService:
         self.embedding_dim = 1024  # embedding-2 is 1024 dims
 
     def _get_connection(self) -> sqlite3.Connection:
-        """获取数据库连接"""
+        """Return a sqlite connection for sqlite-vec operations."""
+        if not _uses_sqlite_backend():
+            raise RuntimeError("sqlite-vec is only available when the application uses a SQLite backend.")
+
         conn = sqlite3.connect(self.db_path, check_same_thread=False)
         conn.enable_load_extension(True)
         try:
@@ -165,6 +175,9 @@ class EmbeddingService:
             description: 工具描述
             tags: 工具标签
         """
+        if not _uses_sqlite_backend():
+            return False
+
         # 构建文本表示
         text_parts = [name, description]
         if tags:
@@ -212,6 +225,9 @@ class EmbeddingService:
         Returns:
             搜索结果
         """
+        if not _uses_sqlite_backend():
+            return []
+
         # 创建查询向量
         embedding = self.create_embedding(query)
         if not embedding:
@@ -278,6 +294,9 @@ class EmbeddingService:
 
     def delete_tool_embedding(self, tool_id: int):
         """删除工具向量"""
+        if not _uses_sqlite_backend():
+            return
+
         conn = self._get_connection()
         try:
             conn.execute(
@@ -290,6 +309,9 @@ class EmbeddingService:
 
     def is_available(self) -> bool:
         """检查 sqlite-vec 是否可用"""
+        if not _uses_sqlite_backend():
+            return False
+
         conn = self._get_connection()
         try:
             conn.execute("SELECT vec_version()")

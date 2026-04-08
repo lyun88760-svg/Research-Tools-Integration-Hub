@@ -10,7 +10,7 @@ from pydantic import BaseModel, HttpUrl, field_validator
 from typing import Optional, List
 
 from app.db.database import async_session_maker
-from app.crud.crud import ToolCRUD
+from app.crud.crud import ToolCRUD, DuplicateToolError
 from app.core.security import TokenData, get_current_user
 from app.api.dependencies import AdminGuard
 from app.models.user import User
@@ -100,8 +100,14 @@ async def create_tool(
 
     async with async_session_maker() as db:
         crud = ToolCRUD(db)
-        tool = await crud.create(tool_data, current_user.user_id)
-        return tool_to_response(tool)
+        try:
+            tool = await crud.create(tool_data, current_user.user_id)
+            return tool_to_response(tool)
+        except DuplicateToolError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=str(exc)
+            ) from exc
 
 
 @router.get("/", response_model=ToolListResponse)

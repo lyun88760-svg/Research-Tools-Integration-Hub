@@ -29,3 +29,5 @@ class User(Base):
     comments = relationship("Comment", back_populates="user")
     submissions = relationship("ToolSubmission", back_populates="submitter", foreign_keys="ToolSubmission.submitted_by")
     reviews = relationship("ToolSubmission", back_populates="reviewer", foreign_keys="ToolSubmission.reviewed_by")
+    favorites = relationship("UserFavorite", back_populates="user", cascade="all, delete-orphan")
+    browse_history = relationship("BrowseHistory", back_populates="user", cascade="all, delete-orphan")

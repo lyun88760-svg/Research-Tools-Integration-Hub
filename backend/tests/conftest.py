@@ -1,38 +1,28 @@
-"""
-测试配置
-提供 Mock Redis、Mock Meilisearch、测试数据库等全套 fixtures
-"""
+﻿"""Shared pytest fixtures for backend tests."""
+
+import os
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-import asyncio
-import os
-from unittest.mock import AsyncMock, MagicMock
-from typing import AsyncGenerator
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import StaticPool
 
-# =====================================================
-# 测试环境变量 (必须在导入 app 模块之前设置)
-# =====================================================
-os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
+# Configure the test environment before importing app modules.
+TEST_DB_PATH = (Path(__file__).parent / "test_app.db").resolve()
+os.environ["DATABASE_URL"] = ""
+os.environ["SQLite_DB_PATH"] = str(TEST_DB_PATH)
 os.environ["TESTING"] = "1"
 os.environ["REDIS_URL"] = "redis://localhost:6379"
 os.environ["MEILISEARCH_URL"] = "http://localhost:7700"
 os.environ["MEILISEARCH_API_KEY"] = ""
 
-
-# =====================================================
-# SQLAlchemy 测试引擎 (内存 SQLite)
-# 使用 database.py 自身的 Base 以包含所有模型
-# =====================================================
-from sqlalchemy.pool import StaticPool
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
-
-# 导入 database 模块获取 Base 和覆盖会话
-# database.py 会自动导入所有 app.models.* 模块
 from app import db as db_module
+from app.db import database as db_database_module
+from app.db import session as db_session_module
 
-
-# 创建异步内存引擎
-TEST_ASYNC_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
+TEST_ASYNC_DATABASE_URL = f"sqlite+aiosqlite:///{TEST_DB_PATH.as_posix()}"
 
 test_engine = create_async_engine(
     TEST_ASYNC_DATABASE_URL,
@@ -47,48 +37,182 @@ test_async_session_maker = async_sessionmaker(
     expire_on_commit=False,
 )
 
-
-# 覆盖原模块的引擎和会话maker
+# Patch the shared database objects so every module uses the same test engine.
 db_module.engine = test_engine
 db_module.async_session_maker = test_async_session_maker
+db_database_module.engine = test_engine
+db_database_module.async_session_maker = test_async_session_maker
+db_database_module.DB_PATH = TEST_DB_PATH
+db_database_module.DATABASE_URL = TEST_ASYNC_DATABASE_URL
+db_session_module.engine = test_engine
+db_session_module.async_session_maker = test_async_session_maker
+db_session_module.get_database_url = lambda: TEST_ASYNC_DATABASE_URL
 
 
-# =====================================================
-# 数据库初始化 fixture (每个测试前执行)
-# =====================================================
+@pytest.fixture(autouse=True)
+def reset_rate_limiter_state():
+    """Reset in-memory rate limiter state so each test is isolated."""
+    from app.core.rate_limit import rate_limiter
+
+    rate_limiter.requests.clear()
+    rate_limiter.bans.clear()
+    yield
+    rate_limiter.requests.clear()
+    rate_limiter.bans.clear()
+
+
 @pytest.fixture(scope="function")
 async def test_db():
-    """
-    创建测试数据库表，测试完成后清理
-    每个测试函数都会获得一个全新的空数据库
-    使用方式: async with test_db() as db:
-    """
+    """Create a fresh isolated database for each test."""
     from app.db.database import Base
 
-    # 创建所有表
+    await test_engine.dispose()
+    if TEST_DB_PATH.exists():
+        TEST_DB_PATH.unlink()
+
     async with test_engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
     yield test_async_session_maker
 
-    # 清理所有表
     async with test_engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
 
+    await test_engine.dispose()
+    if TEST_DB_PATH.exists():
+        TEST_DB_PATH.unlink()
 
-# =====================================================
-# Mock Redis Service Fixture
-# =====================================================
+
+@pytest.fixture
+async def populated_test_db(test_db):
+    """Seed users, category, and tools for integration tests."""
+    from app.core.security import get_password_hash
+    from app.models.tool import Category, Tool, ToolTranslation
+    from app.models.user import User
+
+    async with test_async_session_maker() as db:
+        db.add(
+            Category(
+                id=1,
+                name_en="Test Category",
+                name_zh="测试分类",
+                slug="test-category",
+                icon="test",
+                sort_order=1,
+            )
+        )
+
+        db.add(
+            User(
+                id=1,
+                email="user@test.com",
+                username="testuser",
+                password_hash=get_password_hash("password123"),
+                role="user",
+            )
+        )
+        db.add(
+            User(
+                id=2,
+                email="admin@test.com",
+                username="admin",
+                password_hash=get_password_hash("admin123"),
+                role="admin",
+            )
+        )
+
+        for i, status, stars in [(1, "approved", 100), (2, "approved", 200), (3, "pending", 50)]:
+            tool = Tool(
+                id=i,
+                category_id=1,
+                github_repo=f"test/tool{i}",
+                official_url=f"https://tool{i}.example.com",
+                license="MIT",
+                programming_language="Python",
+                current_version="1.0.0",
+                status=status,
+                github_stars=stars,
+                github_forks=10 * i,
+                view_count=500 * i,
+                download_count=50 * i,
+                created_by=1,
+            )
+            db.add(tool)
+            await db.flush()
+            db.add(
+                ToolTranslation(
+                    tool_id=i,
+                    locale="en",
+                    name=f"Tool {i}",
+                    description=f"Description {i}",
+                )
+            )
+
+        await db.commit()
+
+    yield test_async_session_maker
+
+
+@pytest.fixture
+async def api_client(test_db):
+    """Async API client backed by a fresh test database."""
+    from app.main import app
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client
+
+
+@pytest.fixture
+async def populated_api_client(populated_test_db):
+    """Async API client backed by seeded test data."""
+    from app.main import app
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client
+
+
+@pytest.fixture
+async def user_token(populated_api_client):
+    """JWT for the seeded regular user."""
+    response = await populated_api_client.post(
+        "/api/auth/login/json",
+        json={"username": "user@test.com", "password": "password123"},
+    )
+    assert response.status_code == 200
+    return response.json()["access_token"]
+
+
+@pytest.fixture
+async def admin_token(populated_api_client):
+    """JWT for the seeded admin user."""
+    response = await populated_api_client.post(
+        "/api/auth/login/json",
+        json={"username": "admin@test.com", "password": "admin123"},
+    )
+    assert response.status_code == 200
+    return response.json()["access_token"]
+
+
+@pytest.fixture
+async def user_auth_headers(user_token):
+    """Authorization headers for the seeded regular user."""
+    return {"Authorization": f"Bearer {user_token}"}
+
+
+@pytest.fixture
+async def admin_auth_headers(admin_token):
+    """Authorization headers for the seeded admin user."""
+    return {"Authorization": f"Bearer {admin_token}"}
+
+
 @pytest.fixture
 def mock_redis_service():
-    """
-    Mock Redis Service
-    提供完整的异步 Redis 模拟，无外部依赖
-    """
+    """Mock Redis service with async methods."""
     from app.services.redis_service import RedisService
 
     service = RedisService()
-
     mock_client = MagicMock()
     mock_client.get = AsyncMock(return_value=None)
     mock_client.set = AsyncMock(return_value=True)
@@ -111,27 +235,25 @@ def mock_redis_service():
     service.client = mock_client
     service._initialized = True
     service._available = True
-
     return service
 
 
-# =====================================================
-# Mock Meilisearch Service Fixture
-# =====================================================
 @pytest.fixture
 def mock_meilisearch_service():
-    """
-    Mock Meilisearch Service
-    """
+    """Mock Meilisearch service."""
     from app.services.meilisearch_service import MeilisearchService
 
     service = MeilisearchService()
-
     mock_client = MagicMock()
     mock_index = MagicMock()
-    mock_index.search = MagicMock(return_value={
-        "hits": [], "estimatedTotalHits": 0, "processingTimeMs": 1, "query": "",
-    })
+    mock_index.search = MagicMock(
+        return_value={
+            "hits": [],
+            "estimatedTotalHits": 0,
+            "processingTimeMs": 1,
+            "query": "",
+        }
+    )
     mock_index.update_documents = MagicMock(return_value={"taskUid": 1})
     mock_index.delete_document = MagicMock(return_value={"taskUid": 2})
     mock_index.get_documents = MagicMock(return_value={"results": []})
@@ -143,23 +265,23 @@ def mock_meilisearch_service():
     mock_client.get_index = MagicMock(return_value=mock_index)
     mock_client.create_index = MagicMock(return_value={"taskUid": 7})
     mock_client.health = MagicMock(return_value={"status": "available"})
-    mock_client.get_stats = MagicMock(return_value={
-        "databaseSize": 1000, "numberOfDocuments": 0, "numberOfIndexes": 1,
-    })
+    mock_client.get_stats = MagicMock(
+        return_value={
+            "databaseSize": 1000,
+            "numberOfDocuments": 0,
+            "numberOfIndexes": 1,
+        }
+    )
 
     service.client = mock_client
     service._initialized = True
     service._available = True
-
     return service
 
 
-# =====================================================
-# Mock LLM Service Fixture
-# =====================================================
 @pytest.fixture
 def mock_llm_service():
-    """Mock LLM Service"""
+    """Mock LLM service."""
     from app.services.llm_service import LLMService
 
     service = LLMService()
@@ -167,90 +289,36 @@ def mock_llm_service():
     service.client = MagicMock()
     service.client.chat = MagicMock()
     service.client.chat.completions = MagicMock()
-    service.client.chat.completions.create = AsyncMock(return_value=MagicMock(
-        choices=[MagicMock(message=MagicMock(content="Mocked LLM response"))],
-        usage=MagicMock(total_tokens=10),
-    ))
+    service.client.chat.completions.create = AsyncMock(
+        return_value=MagicMock(
+            choices=[MagicMock(message=MagicMock(content="Mocked LLM response"))],
+            usage=MagicMock(total_tokens=10),
+        )
+    )
     return service
 
 
-# =====================================================
-# Mock Embedding Service Fixture
-# =====================================================
 @pytest.fixture
 def mock_embedding_service():
-    """Mock Embedding Service"""
+    """Mock embedding service."""
     from app.services.embedding_service import EmbeddingService
 
     service = EmbeddingService()
     service._initialized = True
     service.client = MagicMock()
     service.client.embeddings = MagicMock()
-    service.client.embeddings.create = AsyncMock(return_value=MagicMock(
-        data=[MagicMock(embedding=[0.1] * 1536)],
-        usage=MagicMock(total_tokens=10),
-    ))
+    service.client.embeddings.create = AsyncMock(
+        return_value=MagicMock(
+            data=[MagicMock(embedding=[0.1] * 1536)],
+            usage=MagicMock(total_tokens=10),
+        )
+    )
     return service
 
 
-# =====================================================
-# 预填充数据的测试数据库 Fixture
-# =====================================================
-@pytest.fixture
-async def populated_test_db(test_db):
-    """
-    预填充了示例数据的测试数据库
-    """
-    from app.models.tool import Tool, ToolTranslation, Category
-    from app.models.user import User
-    from app.core.security import get_password_hash
-
-    async with test_async_session_maker() as db:
-        category = Category(
-            id=1, name_en="Test Category", name_zh="测试分类",
-            slug="test-category", icon="test", sort_order=1,
-        )
-        db.add(category)
-
-        user = User(
-            id=1, email="user@test.com", username="testuser",
-            password_hash=get_password_hash("password123"), role="user",
-        )
-        admin = User(
-            id=2, email="admin@test.com", username="admin",
-            password_hash=get_password_hash("admin123"), role="admin",
-        )
-        db.add(user)
-        db.add(admin)
-
-        for i, status, stars in [(1, "approved", 100), (2, "approved", 200), (3, "pending", 50)]:
-            tool = Tool(
-                id=i, category_id=1, github_repo=f"test/tool{i}",
-                official_url=f"https://tool{i}.example.com",
-                license="MIT", programming_language="Python",
-                current_version="1.0.0", status=status,
-                github_stars=stars, github_forks=10 * i,
-                view_count=500 * i, download_count=50 * i, created_by=1,
-            )
-            db.add(tool)
-            await db.flush()
-
-            db.add(ToolTranslation(
-                tool_id=i, locale="en",
-                name=f"Tool {i}", description=f"Description {i}",
-            ))
-
-        await db.commit()
-
-    yield test_async_session_maker
-
-
-# =====================================================
-# Mock Redis 客户端 Patch Fixture
-# =====================================================
 @pytest.fixture
 def mock_redis_client():
-    """Mock redis.asyncio.Redis 客户端"""
+    """Mock redis.asyncio.Redis client."""
     mock_client = MagicMock()
     mock_client.get = AsyncMock(return_value=None)
     mock_client.set = AsyncMock(return_value=True)
@@ -270,25 +338,29 @@ def mock_redis_client():
     mock_client.ping = AsyncMock(return_value=True)
     mock_client.close = AsyncMock(return_value=None)
     mock_client.info = AsyncMock(return_value={})
-    mock_client.pipeline = MagicMock(return_value=MagicMock(
-        execute=AsyncMock(return_value=[]),
-        zadd=MagicMock(return_value=MagicMock()),
-        incr=MagicMock(return_value=MagicMock()),
-    ))
+    mock_client.pipeline = MagicMock(
+        return_value=MagicMock(
+            execute=AsyncMock(return_value=[]),
+            zadd=MagicMock(return_value=MagicMock()),
+            incr=MagicMock(return_value=MagicMock()),
+        )
+    )
     return mock_client
 
 
-# =====================================================
-# Mock Meilisearch 客户端 Patch Fixture
-# =====================================================
 @pytest.fixture
 def mock_meilisearch_client():
-    """Mock meilisearch.Client"""
+    """Mock meilisearch.Client."""
     mock_client = MagicMock()
     mock_index = MagicMock()
-    mock_index.search = MagicMock(return_value={
-        "hits": [], "estimatedTotalHits": 0, "processingTimeMs": 1, "query": "",
-    })
+    mock_index.search = MagicMock(
+        return_value={
+            "hits": [],
+            "estimatedTotalHits": 0,
+            "processingTimeMs": 1,
+            "query": "",
+        }
+    )
     mock_index.update_documents = MagicMock(return_value={"taskUid": 1})
     mock_index.delete_document = MagicMock(return_value={"taskUid": 2})
     mock_index.get_documents = MagicMock(return_value={"results": []})
@@ -302,47 +374,65 @@ def mock_meilisearch_client():
     mock_client.index = MagicMock(return_value=mock_index)
     mock_client.create_index = MagicMock(return_value={"taskUid": 7})
     mock_client.health = MagicMock(return_value={"status": "available"})
-    mock_client.get_stats = MagicMock(return_value={
-        "databaseSize": 1000, "numberOfDocuments": 0, "numberOfIndexes": 1,
-    })
+    mock_client.get_stats = MagicMock(
+        return_value={
+            "databaseSize": 1000,
+            "numberOfDocuments": 0,
+            "numberOfIndexes": 1,
+        }
+    )
     mock_client.delete_index = MagicMock(return_value={"taskUid": 8})
-
     return mock_client
 
 
-# =====================================================
-# 快速工具创建 Fixture
-# =====================================================
 @pytest.fixture
 async def create_test_tool(test_db):
-    """工厂 fixture: 快速创建测试工具"""
-    from app.models.tool import Tool, ToolTranslation, Category
-    from app.models.user import User
-    from app.core.security import get_password_hash
+    """Factory fixture for creating tools quickly."""
     from sqlalchemy import select
+
+    from app.core.security import get_password_hash
+    from app.models.tool import Category, Tool, ToolTranslation
+    from app.models.user import User
 
     async def _create_tool(db, name="Test Tool", locale="en", category_id=1, status="approved", **kwargs):
         cat_result = await db.execute(select(Category).where(Category.id == category_id))
         if not cat_result.scalar_one_or_none():
-            cat = Category(id=category_id, name_en="Test Cat", name_zh="测试", slug=f"cat-{category_id}", icon="test")
-            db.add(cat)
+            db.add(
+                Category(
+                    id=category_id,
+                    name_en="Test Cat",
+                    name_zh="测试",
+                    slug=f"cat-{category_id}",
+                    icon="test",
+                )
+            )
             await db.flush()
 
         user_result = await db.execute(select(User).where(User.id == 1))
         user = user_result.scalar_one_or_none()
         if not user:
-            user = User(id=1, email="test@test.com", username="tester", password_hash=get_password_hash("pass"))
-            db.add(user)
+            db.add(
+                User(
+                    id=1,
+                    email="test@test.com",
+                    username="tester",
+                    password_hash=get_password_hash("pass"),
+                )
+            )
             await db.flush()
 
         tool = Tool(category_id=category_id, status=status, created_by=1, **kwargs)
         db.add(tool)
         await db.flush()
 
-        trans = ToolTranslation(
-            tool_id=tool.id, locale=locale, name=name, description=f"Description of {name}",
+        db.add(
+            ToolTranslation(
+                tool_id=tool.id,
+                locale=locale,
+                name=name,
+                description=f"Description of {name}",
+            )
         )
-        db.add(trans)
         await db.commit()
         await db.refresh(tool)
         return tool
@@ -350,12 +440,9 @@ async def create_test_tool(test_db):
     return _create_tool
 
 
-# =====================================================
-# 工具服务测试 Fixture
-# =====================================================
 @pytest.fixture
 def tool_service(test_db):
-    """创建 ToolService 实例"""
+    """Create ToolService instances backed by the test database."""
     from app.services.tools_service import ToolService
 
     async def _get_service(db_session=None):

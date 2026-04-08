@@ -14,6 +14,13 @@ from pathlib import Path
 from app.core.config import settings
 
 
+def _uses_sqlite_backend() -> bool:
+    """Return True when the primary database is SQLite."""
+    from app.db.database import DATABASE_URL
+
+    return DATABASE_URL.lower().startswith("sqlite")
+
+
 async def get_setting_from_db(key: str) -> Optional[str]:
     """从数据库获取设置值"""
     from app.db.database import async_session_maker
@@ -84,7 +91,10 @@ class SQLiteVectorSearch:
         self.embedding_dim = 1024  # embedding-2 is 1024 dims
 
     def _get_connection(self):
-        """获取 SQLite 连接 (同步)"""
+        """Return a SQLite connection for sqlite-vec operations."""
+        if not _uses_sqlite_backend():
+            raise RuntimeError("sqlite-vec search is only available when the application uses SQLite.")
+
         import sqlite3
         conn = sqlite3.connect(self.db_path, check_same_thread=False)
         conn.enable_load_extension(True)
@@ -114,6 +124,9 @@ class SQLiteVectorSearch:
         Returns:
             搜索结果列表
         """
+        if not _uses_sqlite_backend():
+            return []
+
         conn = self._get_connection()
 
         try:
@@ -203,6 +216,9 @@ class SQLiteVectorSearch:
 
     def add_embedding(self, tool_id: int, embedding: List[float]):
         """添加或更新向量"""
+        if not _uses_sqlite_backend():
+            return
+
         conn = self._get_connection()
 
         try:
@@ -219,6 +235,9 @@ class SQLiteVectorSearch:
 
     def delete_embedding(self, tool_id: int):
         """删除向量"""
+        if not _uses_sqlite_backend():
+            return
+
         conn = self._get_connection()
 
         try:
