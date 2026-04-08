@@ -17,6 +17,10 @@ import type {
   CommentsResponse,
   ToolSubmission,
   SubmissionListResponse,
+  LiteratureReference,
+  ArxivPaper,
+  LiteratureAISummary,
+  LiteratureAISummaryBatchResponse,
 } from '@/types';
 
 type AdminToolPayload = Record<string, unknown>;
@@ -255,6 +259,81 @@ export const historyApi = {
 
   clear: () =>
     api.delete<{ status: string; message: string }>('/api/history'),
+};
+
+// Literature API
+export const literatureApi = {
+  list: (toolId: number) =>
+    api.get<{ references: LiteratureReference[]; total: number }>(`/api/tools/${toolId}/literature`),
+
+  get: (referenceId: number) =>
+    api.get<LiteratureReference>(`/api/literature/${referenceId}`),
+
+  create: (
+    toolId: number,
+    data: {
+      title: string;
+      authors?: string;
+      year?: number;
+      venue?: string;
+      doi?: string;
+      url?: string;
+      abstract?: string;
+      tags?: string;
+    }
+  ) => api.post<LiteratureReference>(`/api/tools/${toolId}/literature`, data),
+
+  update: (
+    referenceId: number,
+    data: {
+      title?: string;
+      authors?: string;
+      year?: number;
+      venue?: string;
+      doi?: string;
+      url?: string;
+      abstract?: string;
+      tags?: string;
+    }
+  ) => api.put<LiteratureReference>(`/api/literature/${referenceId}`, data),
+
+  delete: (referenceId: number) =>
+    api.delete<{ status: string; message: string }>(`/api/literature/${referenceId}`),
+
+  searchArxiv: (query: string, params?: { start?: number; max_results?: number; sort_by?: string; sort_order?: string }) =>
+    api.get<{ query: string; start: number; max_results: number; total_results: number; results: ArxivPaper[] }>('/api/literature/arxiv/search', {
+      params: {
+        q: query,
+        start: params?.start ?? 0,
+        max_results: params?.max_results ?? 10,
+        sort_by: params?.sort_by ?? 'relevance',
+        sort_order: params?.sort_order ?? 'descending',
+      },
+    }),
+
+  resolveInput: (toolId: number, query: string) =>
+    api.post<{
+      mode: 'imported' | 'search';
+      input: string;
+      source?: string;
+      reference?: LiteratureReference;
+      results: ArxivPaper[];
+      total_results: number;
+    }>(`/api/arxiv/resolve`, { query }, { params: { tool_id: toolId } }),
+
+  importArxiv: (toolId: number, arxivId: string) =>
+    api.post<LiteratureReference>(`/api/tools/${toolId}/literature/import/arxiv`, null, {
+      params: { arxiv_id: arxivId },
+    }),
+
+  generateSummary: (referenceId: number, data?: { locale?: 'zh' | 'en'; force?: boolean }) =>
+    api.post<LiteratureAISummary>(`/api/literature/${referenceId}/ai-summary`, data ?? { locale: 'zh', force: false }),
+
+  generateSummaryBatch: (
+    toolId: number,
+    data?: { locale?: 'zh' | 'en'; force?: boolean; reference_ids?: number[] }
+  ) =>
+    api.post<LiteratureAISummaryBatchResponse>(`/api/tools/${toolId}/literature/ai-summary/batch`, data ?? { locale: 'zh', force: false }),
 };
 
 // Auth API

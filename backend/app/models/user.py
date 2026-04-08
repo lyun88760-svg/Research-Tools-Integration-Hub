@@ -31,3 +31,4 @@ class User(Base):
     reviews = relationship("ToolSubmission", back_populates="reviewer", foreign_keys="ToolSubmission.reviewed_by")
     favorites = relationship("UserFavorite", back_populates="user", cascade="all, delete-orphan")
     browse_history = relationship("BrowseHistory", back_populates="user", cascade="all, delete-orphan")
+    literature_references_created = relationship("LiteratureReference", back_populates="creator")

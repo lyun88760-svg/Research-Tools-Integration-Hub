@@ -10,6 +10,7 @@ from app.core.security import get_current_user, TokenData
 
 # OAuth2 方案
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+oauth2_scheme_optional = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
 
 # =====================================================
@@ -78,7 +79,7 @@ UserGuard = RoleGuard("admin", "moderator", "user")
 # 可选认证依赖
 # =====================================================
 async def get_current_user_optional(
-    token: str = Depends(oauth2_scheme)
+    token: str | None = Depends(oauth2_scheme_optional)
 ) -> TokenData | None:
     """
     可选的用户认证
@@ -95,6 +96,8 @@ async def get_current_user_optional(
             else:
                 # 匿名用户
     """
+    if token is None:
+        return None
     try:
         return await get_current_user(token)
     except HTTPException:

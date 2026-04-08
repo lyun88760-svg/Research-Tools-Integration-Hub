@@ -112,7 +112,7 @@ setup_prometheus_metrics(app)
 # =====================================================
 def include_routers():
     """注册所有路由"""
-    from app.api import auth, tools, rag, crawler, github, tools_admin, translations, comments, comments_admin, settings, ranking, monitoring, favorites, history, tool_submissions, users_admin
+    from app.api import auth, tools, rag, crawler, github, tools_admin, translations, comments, comments_admin, settings, ranking, monitoring, favorites, history, tool_submissions, users_admin, literature
 
     app.include_router(auth.router)
     app.include_router(tools.router)
@@ -131,6 +131,7 @@ def include_routers():
     app.include_router(history.router)
     app.include_router(tool_submissions.router)
     app.include_router(users_admin.router)
+    app.include_router(literature.router)
 
 
 include_routers()

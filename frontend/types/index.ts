@@ -69,6 +69,65 @@ export interface ToolTranslation {
   tags?: string[];
 }
 
+export interface LiteratureReference {
+  id: number;
+  tool_id: number;
+  title: string;
+  authors?: string;
+  year?: number;
+  venue?: string;
+  doi?: string;
+  url?: string;
+  abstract?: string;
+  tags?: string;
+  created_by?: number;
+  created_by_username?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ArxivPaper {
+  arxiv_id: string;
+  title: string;
+  authors: string[];
+  summary?: string;
+  published?: string;
+  updated?: string;
+  primary_category?: string;
+  categories: string[];
+  doi?: string;
+  pdf_url?: string;
+  abs_url?: string;
+  comment?: string;
+  journal_ref?: string;
+}
+
+export interface LiteratureAISummary {
+  reference_id: number;
+  locale: 'zh' | 'en';
+  summary: string;
+  key_points: string[];
+  keywords: string[];
+  takeaways: string[];
+  limitations: string[];
+  model_name?: string;
+  generated_at: string;
+}
+
+export interface LiteratureAISummaryBatchItem {
+  reference_id: number;
+  summary: LiteratureAISummary;
+  cached: boolean;
+}
+
+export interface LiteratureAISummaryBatchResponse {
+  locale: 'zh' | 'en';
+  total: number;
+  processed: number;
+  cached: number;
+  items: LiteratureAISummaryBatchItem[];
+}
+
 // ============================================================
 // 分类 (Category)
 // ============================================================

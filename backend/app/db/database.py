@@ -13,6 +13,8 @@ from app.db.base import Base
 
 # Ensure metadata is populated.
 from app.models.tool import Tool, ToolTranslation, Category, Comment, UITranslation, ToolUrlMapping
+from app.models.literature import LiteratureReference
+from app.models.literature_ai_summary import LiteratureAISummary
 from app.models.user import User
 from app.models.system import SystemSetting
 from app.models.tool_submission import ToolSubmission

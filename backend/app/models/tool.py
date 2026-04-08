@@ -66,6 +66,11 @@ class Tool(Base):
     approver = relationship("User", back_populates="tools_approved", foreign_keys=[approved_by])
     translations = relationship("ToolTranslation", back_populates="tool", cascade="all, delete-orphan")
     comments = relationship("Comment", back_populates="tool", cascade="all, delete-orphan")
+    literature_references = relationship(
+        "LiteratureReference",
+        back_populates="tool",
+        cascade="all, delete-orphan",
+    )
 
     # 计算属性
     @property

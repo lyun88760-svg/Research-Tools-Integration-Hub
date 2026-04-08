@@ -10,9 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import StaticPool
 
 # Configure the test environment before importing app modules.
-TEST_DB_PATH = (Path(__file__).parent / "test_app.db").resolve()
+# Use an in-memory SQLite database for test isolation and to avoid Windows
+# file locking / disk I/O issues in this environment.
+TEST_DB_PATH = Path(":memory:")
 os.environ["DATABASE_URL"] = ""
-os.environ["SQLite_DB_PATH"] = str(TEST_DB_PATH)
+os.environ["SQLite_DB_PATH"] = ":memory:"
 os.environ["TESTING"] = "1"
 os.environ["REDIS_URL"] = "redis://localhost:6379"
 os.environ["MEILISEARCH_URL"] = "http://localhost:7700"
@@ -22,7 +24,7 @@ from app import db as db_module
 from app.db import database as db_database_module
 from app.db import session as db_session_module
 
-TEST_ASYNC_DATABASE_URL = f"sqlite+aiosqlite:///{TEST_DB_PATH.as_posix()}"
+TEST_ASYNC_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 
 test_engine = create_async_engine(
     TEST_ASYNC_DATABASE_URL,
@@ -67,8 +69,6 @@ async def test_db():
     from app.db.database import Base
 
     await test_engine.dispose()
-    if TEST_DB_PATH.exists():
-        TEST_DB_PATH.unlink()
 
     async with test_engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -79,8 +79,6 @@ async def test_db():
         await conn.run_sync(Base.metadata.drop_all)
 
     await test_engine.dispose()
-    if TEST_DB_PATH.exists():
-        TEST_DB_PATH.unlink()
 
 
 @pytest.fixture
