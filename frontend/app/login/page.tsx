@@ -41,8 +41,9 @@ export default function LoginPage() {
         sessionStorage.removeItem('redirectAfterLogin');
         router.push(redirectUrl);
       }, 100);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || '登录失败');
+    } catch (err: unknown) {
+      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      setError(detail || '登录失败');
     } finally {
       setLoading(false);
     }

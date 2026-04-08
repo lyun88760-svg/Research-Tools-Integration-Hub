@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { Star, GitFork, Eye, Heart, Share2, ExternalLink } from 'lucide-react';
+import Image from 'next/image';
+import { Star, GitFork, Eye, Heart, Share2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { StarRating } from '@/components/ui/StarRating';
@@ -46,9 +47,11 @@ export function ToolCard({ tool }: ToolCardProps) {
         {/* Logo */}
         <div className="relative h-40 bg-slate-50 rounded-t-xl overflow-hidden">
           {tool.logo_url ? (
-            <img
+            <Image
               src={tool.logo_url}
               alt={tool.name || tool.name_en || 'Tool'}
+              width={320}
+              height={160}
               className="w-full h-full object-contain p-4"
             />
           ) : (

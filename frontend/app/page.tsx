@@ -8,12 +8,12 @@ import { SearchModal } from '@/components/tools/SearchModal';
 import { AdvancedSearch } from '@/components/tools/AdvancedSearch';
 import { AIChatV2 } from '@/components/tools/AIChatV2';
 import { toolsApi, categoriesApi } from '@/lib/api';
-import { useTranslation } from '@/hooks/useTranslation';
-import { Loader2, Star, TrendingUp, Clock } from 'lucide-react';
+import { Star, Clock } from 'lucide-react';
 import type { Tool, Category } from '@/types';
 import { defaultCategories } from '@/components/tools/CategoryCard';
+import Link from 'next/link';
 
-const sortOptions = [
+const sortOptions: Array<{ key: 'stars' | 'rating' | 'created_at'; icon?: typeof Star; label: string }> = [
   { key: 'stars', icon: Star, label: '热门' },
   { key: 'rating', label: '评分' },
   { key: 'created_at', icon: Clock, label: '最新' },
@@ -23,8 +23,7 @@ export default function Home() {
   const [tools, setTools] = useState<Tool[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [sortBy, setSortBy] = useState('stars');
-  const { t } = useTranslation();
+  const [sortBy, setSortBy] = useState<'stars' | 'rating' | 'created_at'>('stars');
 
   // Sort tools locally when API fails
   const sortedTools = [...tools].sort((a, b) => {
@@ -39,12 +38,12 @@ export default function Home() {
       setIsLoading(true);
       try {
         const [toolsRes, categoriesRes] = await Promise.all([
-          toolsApi.list({ sort_by: sortBy as any, page_size: 12 }),
+          toolsApi.list({ sort_by: sortBy, page_size: 12 }),
           categoriesApi.list(),
         ]);
         setTools(toolsRes.data || []);
         setCategories(categoriesRes.data || []);
-      } catch (error) {
+      } catch {
         setTools([]);
         setCategories(defaultCategories);
       } finally {
@@ -85,18 +84,18 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
           <div className="flex items-center justify-between mb-6">
             <h2 className="text-xl font-bold text-slate-900">分类浏览</h2>
-            <a
+            <Link
               href="/categories"
               className="text-sm text-blue-600 hover:text-blue-700 font-medium"
             >
               查看全部 →
-            </a>
+            </Link>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             {(categories.length > 0 ? categories : defaultCategories)
               .slice(0, 8)
               .map((category) => (
-                <a
+                <Link
                   key={category.id}
                   href={`/categories/${category.slug}`}
                   className="group p-4 bg-white rounded-xl border border-slate-100 hover:border-slate-200 hover:shadow-md transition-all"
@@ -112,7 +111,7 @@ export default function Home() {
                       <p className="text-xs text-slate-400">{category.name_en}</p>
                     </div>
                   </div>
-                </a>
+                </Link>
               ))}
           </div>
         </div>
@@ -307,3 +306,5 @@ const demoTools = [
     tags: ['RPC', '微服务', '高性能'],
   },
 ];
+
+void demoTools;

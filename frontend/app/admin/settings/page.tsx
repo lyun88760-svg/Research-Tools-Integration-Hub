@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { SearchModal } from '@/components/tools/SearchModal';
 import { useAuthStore } from '@/lib/store';
-import { Settings, Globe, Bell, Lock, Database, Github, Bot, Eye, EyeOff, Save, Loader2 } from 'lucide-react';
+import { Globe, Bell, Lock, Github, Bot, Eye, EyeOff, Save, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/utils';
 
@@ -29,16 +29,7 @@ export default function SettingsPage() {
   // Settings state
   const [settings, setSettings] = useState<Record<string, string>>({});
 
-  useEffect(() => {
-    if (!user || !isAdmin()) {
-      router.push('/login');
-      return;
-    }
-
-    fetchSettings();
-  }, [user, isAdmin, router]);
-
-  const fetchSettings = async () => {
+  const fetchSettings = useCallback(async () => {
     try {
       const res = await fetch('http://localhost:8001/api/admin/settings', {
         headers: {
@@ -58,7 +49,16 @@ export default function SettingsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
+
+  useEffect(() => {
+    if (!user || !isAdmin()) {
+      router.push('/login');
+      return;
+    }
+
+    fetchSettings();
+  }, [fetchSettings, isAdmin, router, user]);
 
   const updateSetting = (key: string, value: string) => {
     setSettings((prev) => ({ ...prev, [key]: value }));
@@ -84,7 +84,7 @@ export default function SettingsPage() {
         }
       }
       setMessage({ type: 'success', text: '设置保存成功' });
-    } catch (error) {
+    } catch {
       setMessage({ type: 'error', text: '保存失败，请重试' });
     } finally {
       setSaving(false);

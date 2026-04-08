@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/Badge';
 import { adminToolsApi, categoriesApi } from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import type { Tool, Category } from '@/types';
-import { Plus, Edit, Trash2, Check, X, Star, Eye, GitFork } from 'lucide-react';
+import { Plus, Edit, Trash2, Check, Star, Eye, GitFork } from 'lucide-react';
 
 export default function AdminToolsPage() {
   const router = useRouter();
@@ -33,15 +33,7 @@ export default function AdminToolsPage() {
     tags: '',
   });
 
-  useEffect(() => {
-    if (!user || !isAdmin()) {
-      router.push('/login');
-      return;
-    }
-    fetchData();
-  }, [user]);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       const [toolsRes, categoriesRes] = await Promise.all([
@@ -55,7 +47,15 @@ export default function AdminToolsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!user || !isAdmin()) {
+      router.push('/login');
+      return;
+    }
+    fetchData();
+  }, [fetchData, isAdmin, router, user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,6 +110,14 @@ export default function AdminToolsPage() {
   };
 
   const handleEdit = (tool: Tool) => {
+    const rawTags = tool.tags as unknown;
+    const resolvedTags =
+      typeof rawTags === 'string'
+        ? rawTags
+        : Array.isArray(rawTags)
+          ? rawTags.join(', ')
+          : '';
+
     setEditingTool(tool);
     setFormData({
       name: tool.name || '',
@@ -118,7 +126,7 @@ export default function AdminToolsPage() {
       official_url: tool.official_url || '',
       version: tool.current_version || '',
       category_id: tool.category_id || 0,
-      tags: typeof tool.tags === 'string' ? tool.tags : (tool.tags as any)?.join(', ') || '',
+      tags: resolvedTags,
     });
     setShowForm(true);
   };

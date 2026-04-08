@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import Image from 'next/image';
 import {
   Share2,
   Link2,
@@ -8,7 +9,6 @@ import {
   MessageCircle,
   Check,
   X,
-  QrCode,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -78,10 +78,6 @@ export function ShareButton({ url, title, description, className }: ShareButtonP
 
   const wechatQRUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(url)}`;
 
-  const shareText = description
-    ? `${title}: ${description}`
-    : title || url;
-
   return (
     <div className="relative" ref={dropdownRef}>
       <button
@@ -117,7 +113,7 @@ export function ShareButton({ url, title, description, className }: ShareButtonP
               </div>
               <div className="flex flex-col items-center">
                 {/* QR Code via public API */}
-                <img
+                <Image
                   src={wechatQRUrl}
                   alt="微信分享二维码"
                   width={180}

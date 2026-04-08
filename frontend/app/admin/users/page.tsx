@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
@@ -8,7 +8,6 @@ import { SearchModal } from '@/components/tools/SearchModal';
 import { useAuthStore } from '@/lib/store';
 import { User, Shield, ShieldCheck, UserCheck, UserX, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { cn } from '@/lib/utils';
 import api from '@/lib/api';
 
 interface UserItem {
@@ -28,16 +27,7 @@ export default function UsersPage() {
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState<number | null>(null);
 
-  useEffect(() => {
-    if (!user || !isAdmin()) {
-      router.push('/login');
-      return;
-    }
-
-    fetchUsers();
-  }, [user, isAdmin, router]);
-
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
     try {
       const res = await api.get('/api/admin/users', {
         headers: { Authorization: `Bearer ${token}` },
@@ -49,7 +39,16 @@ export default function UsersPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
+
+  useEffect(() => {
+    if (!user || !isAdmin()) {
+      router.push('/login');
+      return;
+    }
+
+    fetchUsers();
+  }, [fetchUsers, isAdmin, router, user]);
 
   const updateUserRole = async (userId: number, newRole: string) => {
     setUpdating(userId);

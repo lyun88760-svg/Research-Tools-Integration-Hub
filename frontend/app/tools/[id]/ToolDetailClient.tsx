@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
-import { useParams } from 'next/navigation';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import {
   Star,
   GitFork,
@@ -32,7 +32,7 @@ import { StarRating } from '@/components/ui/StarRating';
 import { toolsApi, commentsApi, historyApi } from '@/lib/api';
 import { useAuthStore, useFavoritesStore } from '@/lib/store';
 import { formatNumber, formatDate, cn } from '@/lib/utils';
-import type { Tool, Comment, User as UserType } from '@/types';
+import type { Tool, User as UserType } from '@/types';
 import { ShareButton } from '@/components/tools/ShareButton';
 
 // Types matching backend API response
@@ -154,7 +154,6 @@ function CommentItem({
   onDelete,
   onLike,
   likedComments,
-  toolId,
 }: {
   comment: CommentResponse;
   currentUser: UserType | null;
@@ -162,7 +161,6 @@ function CommentItem({
   onDelete: (commentId: number) => void;
   onLike: (commentId: number) => void;
   likedComments: Set<number>;
-  toolId: number;
 }) {
   const isOwner = currentUser?.id === comment.user_id;
   const [showReplies, setShowReplies] = useState(true);
@@ -173,7 +171,13 @@ function CommentItem({
         {/* Avatar */}
         <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center flex-shrink-0">
           {comment.user?.avatar_url ? (
-            <img src={comment.user.avatar_url} alt="" className="w-full h-full rounded-full object-cover" />
+            <Image
+              src={comment.user.avatar_url}
+              alt=""
+              width={40}
+              height={40}
+              className="w-full h-full rounded-full object-cover"
+            />
           ) : (
             <span className="text-white font-semibold text-sm">
               {comment.user?.username?.charAt(0).toUpperCase() || 'U'}
@@ -251,7 +255,13 @@ function CommentItem({
                 <div key={reply.id} className="flex items-start gap-2">
                   <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center flex-shrink-0">
                     {reply.user?.avatar_url ? (
-                      <img src={reply.user.avatar_url} alt="" className="w-full h-full rounded-full object-cover" />
+                      <Image
+                        src={reply.user.avatar_url}
+                        alt=""
+                        width={32}
+                        height={32}
+                        className="w-full h-full rounded-full object-cover"
+                      />
                     ) : (
                       <span className="text-slate-600 font-semibold text-xs">
                         {reply.user?.username?.charAt(0).toUpperCase() || 'U'}
@@ -370,7 +380,7 @@ export function ToolDetailClient({ toolId }: ToolDetailClientProps) {
         // 记录浏览历史
         try {
           await historyApi.add(toolId);
-        } catch (e) {
+        } catch {
           // 忽略浏览历史记录失败
         }
       } catch (error) {
@@ -384,7 +394,7 @@ export function ToolDetailClient({ toolId }: ToolDetailClientProps) {
   }, [toolId]);
 
   // Fetch comments
-  const fetchComments = async () => {
+  const fetchComments = useCallback(async () => {
     setIsCommentsLoading(true);
     try {
       const commentsRes = await commentsApi.list(toolId);
@@ -395,13 +405,13 @@ export function ToolDetailClient({ toolId }: ToolDetailClientProps) {
     } finally {
       setIsCommentsLoading(false);
     }
-  };
+  }, [toolId]);
 
   useEffect(() => {
     if (toolId) {
       fetchComments();
     }
-  }, [toolId]);
+  }, [fetchComments, toolId]);
 
   // Handle new comment submit
   const handleNewComment = async (content: string, rating: number) => {
@@ -415,9 +425,10 @@ export function ToolDetailClient({ toolId }: ToolDetailClientProps) {
       await commentsApi.create(toolId, { content, rating, parent_id: undefined });
       setShowCommentForm(false);
       await fetchComments();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Failed to create comment:', error);
-      alert(error.response?.data?.detail || '发表评论失败');
+      const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      alert(detail || '发表评论失败');
     } finally {
       setIsSubmitting(false);
     }
@@ -433,9 +444,10 @@ export function ToolDetailClient({ toolId }: ToolDetailClientProps) {
       await api.put(`/api/tools/comments/${editingComment.id}`, { content, rating });
       setEditingComment(null);
       await fetchComments();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Failed to update comment:', error);
-      alert(error.response?.data?.detail || '更新评论失败');
+      const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      alert(detail || '更新评论失败');
     } finally {
       setIsSubmitting(false);
     }
@@ -449,9 +461,10 @@ export function ToolDetailClient({ toolId }: ToolDetailClientProps) {
       const api = (await import('@/lib/api')).default;
       await api.delete(`/api/tools/comments/${commentId}`);
       await fetchComments();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Failed to delete comment:', error);
-      alert(error.response?.data?.detail || '删除评论失败');
+      const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      alert(detail || '删除评论失败');
     }
   };
 
@@ -717,7 +730,6 @@ export function ToolDetailClient({ toolId }: ToolDetailClientProps) {
                       onDelete={handleDeleteComment}
                       onLike={handleLikeComment}
                       likedComments={likedComments}
-                      toolId={toolId}
                     />
                   ))}
                 </div>

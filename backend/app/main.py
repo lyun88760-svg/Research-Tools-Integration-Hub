@@ -125,6 +125,7 @@ def include_routers():
     app.include_router(comments_admin.router)
     app.include_router(settings.router)
     app.include_router(ranking.router)
+    app.include_router(ranking.router_aliases)
     app.include_router(monitoring.router)
     app.include_router(favorites.router)
     app.include_router(history.router)

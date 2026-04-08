@@ -69,7 +69,8 @@ def capture_exception(exc: Exception, **kwargs) -> Optional[str]:
     Returns:
         事件ID，如果未启用则返回 None
     """
-    if not sentry_sdk.get_client().is_initialized():
+    client = sentry_sdk.get_client()
+    if client.__class__.__name__ == "NonRecordingClient":
         return None
     event_id = sentry_sdk.capture_exception(exc, **kwargs)
     return event_id
@@ -83,7 +84,8 @@ def capture_message(message: str, level: str = "info", **kwargs) -> Optional[str
         message: 日志消息
         level: 日志级别 ('debug','info','warning','error','critical')
     """
-    if not sentry_sdk.get_client().is_initialized():
+    client = sentry_sdk.get_client()
+    if client.__class__.__name__ == "NonRecordingClient":
         return None
     event_id = sentry_sdk.capture_message(message, level=level, **kwargs)
     return event_id

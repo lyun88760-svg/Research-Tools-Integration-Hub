@@ -26,7 +26,13 @@ def add_middleware(app):
     # 1. CORS中间件
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        # 明确列出本地开发常用来源，避免带凭证请求时的跨域兼容问题
+        allow_origins=[
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "http://localhost:3001",
+            "http://127.0.0.1:3001",
+        ],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -76,7 +82,13 @@ def add_middleware(app):
             response.headers["X-Process-Time"] = f"{process_time:.3f}"
 
             # 记录API请求
-            user_id = getattr(request.state, 'user', {}).get('user_id') if hasattr(request.state, 'user') else None
+            user_id = None
+            if hasattr(request.state, "user"):
+                user = request.state.user
+                if hasattr(user, "user_id"):
+                    user_id = user.user_id
+                elif isinstance(user, dict):
+                    user_id = user.get("user_id")
             log_api_request(
                 method=request.method,
                 path=request.url.path,
@@ -91,7 +103,13 @@ def add_middleware(app):
         except Exception as e:
             # 记录错误
             process_time = time.time() - start_time
-            user_id = getattr(request.state, 'user', {}).get('user_id') if hasattr(request.state, 'user') else None
+            user_id = None
+            if hasattr(request.state, "user"):
+                user = request.state.user
+                if hasattr(user, "user_id"):
+                    user_id = user.user_id
+                elif isinstance(user, dict):
+                    user_id = user.get("user_id")
 
             log_error(
                 error=e,
@@ -150,8 +168,7 @@ def add_middleware(app):
 
 async def get_current_user_optional(request: Request):
     """可选的当前用户获取（不抛出异常）"""
-    from app.core.security import oauth2_scheme
-    from fastapi import Depends
+    from app.core.security import decode_token
 
     try:
         # 尝试从header获取token
@@ -161,9 +178,7 @@ async def get_current_user_optional(request: Request):
 
         token = token.replace("Bearer ", "")
 
-        # 这里简化处理，实际应该调用安全验证
-        # 为了避免循环依赖，这里只是示例
-        return None
+        return decode_token(token)
     except:
         return None
 

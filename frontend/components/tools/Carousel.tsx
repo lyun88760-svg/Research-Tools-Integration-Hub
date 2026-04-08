@@ -2,8 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import Image from 'next/image';
 import { Button } from '@/components/ui/Button';
-import { Card, CardContent } from '@/components/ui/Card';
 import type { Tool } from '@/types';
 import Link from 'next/link';
 
@@ -46,7 +46,7 @@ export function Carousel({ tools }: CarouselProps) {
         className="flex transition-transform duration-500 ease-out"
         style={{ transform: `translateX(-${current * 100}%)` }}
       >
-        {featuredTools.map((tool, index) => (
+        {featuredTools.map((tool) => (
           <div key={tool.id} className="w-full flex-shrink-0">
             <div className="relative h-[400px] flex items-center">
               {/* Background Gradient */}
@@ -54,10 +54,12 @@ export function Carousel({ tools }: CarouselProps) {
 
               {/* Background Image */}
               {tool.screenshots?.[0] && (
-                <img
+                <Image
                   src={tool.screenshots[0]}
                   alt={tool.name || tool.name_en || 'Tool'}
-                  className="absolute inset-0 w-full h-full object-cover"
+                  fill
+                  sizes="100vw"
+                  className="absolute inset-0 object-cover"
                 />
               )}
 

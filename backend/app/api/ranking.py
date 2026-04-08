@@ -13,6 +13,7 @@ from app.services.redis_service import redis_service
 
 
 router = APIRouter(prefix="/api/ranking", tags=["Ranking"])
+router_aliases = APIRouter(prefix="/api/rankings", tags=["Ranking"])
 
 
 class RankingItem(BaseModel):
@@ -96,21 +97,25 @@ async def get_rating_ranking(
     """
     async with async_session_maker() as db:
         crud = ToolCRUD(db)
+        # rating_avg is a computed property, not a DB column
+        # Sort by rating_sum (real column) in DB, then re-sort by rating_avg in Python
         tools, total = await crud.list_tools(
             locale="en",
             category_id=category_id,
-            sort="rating_avg",
+            sort="rating_sum",
             order="desc",
             page=1,
-            limit=limit,
+            limit=200,  # get enough to filter
             status="approved"
         )
 
-        # 过滤评价数不足的工具
+        # 过滤评价数不足的工具，然后按 rating_avg 排序
         filtered_tools = [
             tool for tool in tools
             if tool.rating_count >= min_ratings
         ]
+        filtered_tools.sort(key=lambda t: t.rating_avg, reverse=True)
+        filtered_tools = filtered_tools[:limit]
 
         ranking_items = []
         for tool in filtered_tools:
@@ -378,3 +383,12 @@ async def get_comprehensive_ranking(
             total=len(ranking_items),
             ranking_type="comprehensive"
         )
+
+
+# Alias all routes for /api/rankings/* backward compatibility
+router_aliases.get("/stars", response_model=RankingResponse)(get_stars_ranking)
+router_aliases.get("/rating", response_model=RankingResponse)(get_rating_ranking)
+router_aliases.get("/downloads", response_model=RankingResponse)(get_downloads_ranking)
+router_aliases.get("/views", response_model=RankingResponse)(get_views_ranking)
+router_aliases.get("/hot", response_model=RankingResponse)(get_hot_ranking)
+router_aliases.get("/comprehensive", response_model=RankingResponse)(get_comprehensive_ranking)

@@ -3,7 +3,7 @@
  * 遵循Next.js 14最佳实践
  */
 
-import axios, { AxiosInstance, AxiosRequestConfig, AxiosError, InternalAxiosRequestConfig } from 'axios';
+import axios, { AxiosInstance, AxiosError } from 'axios';
 
 // API基础配置
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001';
@@ -109,19 +109,19 @@ function handleApiError(error: AxiosError): never {
   }
 
   // 其他错误
-  const errorMessage = (data as any)?.message || 'An error occurred';
+  const errorMessage = (data as { message?: string })?.message || 'An error occurred';
   throw new Error(errorMessage);
 }
 
 /**
  * API响应类型
  */
-export interface ApiResponse<T = any> {
+export interface ApiResponse<T = unknown> {
   success?: boolean;
   data?: T;
   error?: string;
   message?: string;
-  details?: any;
+  details?: unknown;
 }
 
 /**
@@ -213,7 +213,7 @@ export const ragApi = {
       toolIds?: number[];
       onMessage?: (chunk: string) => void;
       onThinking?: (step: string, content: string) => void;
-      onTools?: (tools: any[]) => void;
+      onTools?: (tools: unknown[]) => void;
       onError?: (error: Error) => void;
     },
   ) => {

@@ -8,7 +8,6 @@ import { SearchModal } from '@/components/tools/SearchModal';
 import { AdvancedSearch } from '@/components/tools/AdvancedSearch';
 import { AIChatV2 } from '@/components/tools/AIChatV2';
 import { toolsApi } from '@/lib/api';
-import { Loader2 } from 'lucide-react';
 import type { Tool } from '@/types';
 
 export function ToolsClient() {
@@ -21,7 +20,7 @@ export function ToolsClient() {
       try {
         const response = await toolsApi.list({ page_size: 20 });
         setTools(response.data || []);
-      } catch (error) {
+      } catch {
         setTools([]);
       } finally {
         setIsLoading(false);

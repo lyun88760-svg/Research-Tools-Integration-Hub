@@ -81,7 +81,7 @@ class SQLiteVectorSearch:
             from app.core.config import settings
             db_path = settings.SQLite_DB_PATH
         self.db_path = str(db_path)
-        self.embedding_dim = 1536  # OpenAI ada-002 dimension
+        self.embedding_dim = 1024  # embedding-2 is 1024 dims
 
     def _get_connection(self):
         """获取 SQLite 连接 (同步)"""

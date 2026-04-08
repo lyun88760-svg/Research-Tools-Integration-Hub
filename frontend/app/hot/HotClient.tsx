@@ -9,7 +9,7 @@ import { toolsApi } from '@/lib/api';
 import { TrendingUp, Star, Eye, Loader2 } from 'lucide-react';
 import type { Tool } from '@/types';
 
-const sortOptions = [
+const sortOptions: Array<{ key: 'stars' | 'view_count'; icon: typeof Star; label: string }> = [
   { key: 'stars', icon: Star, label: 'Stars 排序' },
   { key: 'view_count', icon: Eye, label: '浏览量排序' },
 ];
@@ -17,15 +17,15 @@ const sortOptions = [
 export function HotClient() {
   const [tools, setTools] = useState<Tool[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [sortBy, setSortBy] = useState('stars');
+  const [sortBy, setSortBy] = useState<'stars' | 'view_count'>('stars');
 
   useEffect(() => {
     const fetchData = async () => {
       setIsLoading(true);
       try {
-        const res = await toolsApi.list({ sort_by: sortBy as any, page_size: 50 });
+        const res = await toolsApi.list({ sort_by: sortBy, page_size: 50 });
         setTools(res.data || []);
-      } catch (error) {
+      } catch {
         setTools([]);
       } finally {
         setIsLoading(false);

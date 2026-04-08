@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import Image from 'next/image';
 import { Search, X, Command, ArrowRight, Loader2, Sparkles, Clock, Zap } from 'lucide-react';
 import { toolsApi } from '@/lib/api';
 import type { Tool } from '@/types';
@@ -206,8 +207,6 @@ export function SearchModal() {
     );
   }
 
-  const totalDropdownItems = suggestions.length + history.length;
-
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh]">
       {/* Backdrop */}
@@ -316,7 +315,13 @@ export function SearchModal() {
                   >
                     <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-slate-200 to-slate-300 flex items-center justify-center overflow-hidden">
                       {tool.logo_url ? (
-                        <img src={tool.logo_url} alt={name} className="w-full h-full object-cover" />
+                        <Image
+                          src={tool.logo_url}
+                          alt={name}
+                          width={40}
+                          height={40}
+                          className="w-full h-full object-cover"
+                        />
                       ) : (
                         <span className="text-sm font-semibold text-slate-600">
                           {(name as string).charAt(0)}

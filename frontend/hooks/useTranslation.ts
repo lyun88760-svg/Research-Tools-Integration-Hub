@@ -110,7 +110,7 @@ const defaultTranslations: Record<string, Record<string, string>> = {
 };
 
 export function useTranslation() {
-  const { locale, translations, setTranslations, t } = useUIStore();
+  const { locale, translations, setTranslations } = useUIStore();
 
   // Load translations from API
   const loadTranslations = useCallback(async () => {

@@ -1,8 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { Button } from '@/components/ui/Button';
@@ -15,7 +14,6 @@ import { Loader2, Send, CheckCircle, AlertCircle, Plus } from 'lucide-react';
 export default function SubmitToolPage() {
   const router = useRouter();
   const { user, isAuthenticated } = useAuthStore();
-  const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState<ToolSubmission | null>(null);
@@ -36,6 +34,24 @@ export default function SubmitToolPage() {
     category_id: 0,
   });
 
+  const fetchCategories = useCallback(async () => {
+    try {
+      const res = await categoriesApi.list();
+      setCategories(res.data || []);
+    } catch (err) {
+      console.error('Failed to fetch categories:', err);
+    }
+  }, []);
+
+  const fetchMySubmissions = useCallback(async () => {
+    try {
+      const res = await submissionsApi.list({ page: 1, limit: 10 });
+      setMySubmissions(res.data || []);
+    } catch (err) {
+      console.error('Failed to fetch submissions:', err);
+    }
+  }, []);
+
   useEffect(() => {
     if (!isAuthenticated) {
       router.push('/login?redirect=/submit');
@@ -43,25 +59,7 @@ export default function SubmitToolPage() {
     }
     fetchCategories();
     fetchMySubmissions();
-  }, []);
-
-  const fetchCategories = async () => {
-    try {
-      const res = await categoriesApi.list();
-      setCategories(res.data || []);
-    } catch (err) {
-      console.error('Failed to fetch categories:', err);
-    }
-  };
-
-  const fetchMySubmissions = async () => {
-    try {
-      const res = await submissionsApi.list({ page: 1, limit: 10 });
-      setMySubmissions(res.data || []);
-    } catch (err) {
-      console.error('Failed to fetch submissions:', err);
-    }
-  };
+  }, [fetchCategories, fetchMySubmissions, isAuthenticated, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,8 +98,9 @@ export default function SubmitToolPage() {
       });
       // Refresh submissions list
       fetchMySubmissions();
-    } catch (err: any) {
-      setError(err.response?.data?.detail || '提交失败，请重试');
+    } catch (err: unknown) {
+      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      setError(detail || '提交失败，请重试');
     } finally {
       setSubmitting(false);
     }

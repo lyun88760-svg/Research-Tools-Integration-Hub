@@ -7,8 +7,9 @@
 环境变量优先级高于 .env 文件中的值。
 """
 
-from pydantic_settings import BaseSettings
-from typing import Optional
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from typing import Optional, Any
 from pathlib import Path
 
 
@@ -57,12 +58,18 @@ class Settings(BaseSettings):
     SENTRY_DSN: Optional[str] = None
     SENTRY_ENVIRONMENT: str = "development"
 
-    class Config:
-        # 从 .env 文件加载配置
-        env_file = ".env"
-        # 环境变量名大小写敏感
-        case_sensitive = True
+    model_config = SettingsConfigDict(env_file=".env", case_sensitive=True)
 
+    @field_validator("DEBUG", mode="before")
+    @classmethod
+    def parse_debug_flag(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            if normalized in {"release", "prod", "production", "off", "0", "false", "no"}:
+                return False
+            if normalized in {"dev", "development", "on", "1", "true", "yes"}:
+                return True
+        return value
 
 # 全局配置单例
 settings = Settings()

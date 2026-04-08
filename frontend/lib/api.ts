@@ -13,12 +13,21 @@ import type {
   User,
   UITranslation,
   ToolSearchParams,
-  PaginatedResponse,
   ToolUrlMapping,
   CommentsResponse,
   ToolSubmission,
   SubmissionListResponse,
 } from '@/types';
+
+type AdminToolPayload = Record<string, unknown>;
+type FavoriteItem = { tool_id: number } & Record<string, unknown>;
+type HistoryItem = {
+  id: number;
+  tool_id: number;
+  user_id: number;
+  created_at: string;
+  tool: Tool;
+};
 
 /** 后端 API 地址（来自环境变量）*/
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001';
@@ -91,10 +100,10 @@ export const adminToolsApi = {
   get: (id: number) =>
     api.get<Tool>(`/api/admin/tools/${id}`),
 
-  create: (data: any) =>
+  create: (data: AdminToolPayload) =>
     api.post<Tool>('/api/admin/tools', data),
 
-  update: (id: number, data: any) =>
+  update: (id: number, data: AdminToolPayload) =>
     api.put<Tool>(`/api/admin/tools/${id}`, data),
 
   delete: (id: number) =>
@@ -209,7 +218,7 @@ export const commentsApi = {
     api.post<Comment>(`/api/tools/${toolId}/comments`, data),
 
   update: (commentId: number, data: { content?: string; rating?: number }) =>
-    api.put<{ status: string }>(`/api/tools/comments/${commentId}`, data),
+    api.put<Comment>(`/api/tools/comments/${commentId}`, data),
 
   delete: (commentId: number) =>
     api.delete(`/api/tools/comments/${commentId}`),
@@ -221,7 +230,7 @@ export const commentsApi = {
 // Favorites API
 export const favoritesApi = {
   list: () =>
-    api.get<{ favorites: any[] }>('/api/favorites'),
+    api.get<{ favorites: FavoriteItem[] }>('/api/favorites'),
 
   add: (toolId: number) =>
     api.post<{ status: string; message: string }>(`/api/favorites/${toolId}`),
@@ -236,7 +245,7 @@ export const favoritesApi = {
 // Browse History API
 export const historyApi = {
   list: () =>
-    api.get<{ history: any[] }>('/api/history'),
+    api.get<{ history: HistoryItem[] }>('/api/history'),
 
   add: (toolId: number) =>
     api.post<{ status: string; message: string }>(`/api/history/${toolId}`),

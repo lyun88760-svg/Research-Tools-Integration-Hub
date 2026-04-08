@@ -5,7 +5,7 @@
 import asyncio
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, func
 from pydantic import BaseModel, HttpUrl, field_validator
 from typing import Optional, List
 
@@ -132,7 +132,7 @@ async def list_all_tools(
         )
 
 
-@router.get("/{tool_id}", response_model=ToolResponse)
+@router.get("/{tool_id:int}", response_model=ToolResponse)
 async def get_tool(
     tool_id: int,
     current_user: TokenData = Depends(AdminGuard)
@@ -150,7 +150,7 @@ async def get_tool(
         return tool_to_response(tool)
 
 
-@router.put("/{tool_id}", response_model=ToolResponse)
+@router.put("/{tool_id:int}", response_model=ToolResponse)
 async def update_tool(
     tool_id: int,
     tool_data: ToolUpdate,
@@ -176,7 +176,7 @@ async def update_tool(
         return tool_to_response(tool)
 
 
-@router.delete("/{tool_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{tool_id:int}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_tool(
     tool_id: int,
     current_user: TokenData = Depends(AdminGuard)
@@ -202,7 +202,7 @@ async def delete_tool(
         return None
 
 
-@router.patch("/{tool_id}/approve", response_model=ToolResponse)
+@router.patch("/{tool_id:int}/approve", response_model=ToolResponse)
 async def approve_tool(
     tool_id: int,
     current_user: TokenData = Depends(AdminGuard)
@@ -225,7 +225,7 @@ async def approve_tool(
         return tool_to_response(tool)
 
 
-@router.patch("/{tool_id}/reject", response_model=ToolResponse)
+@router.patch("/{tool_id:int}/reject", response_model=ToolResponse)
 async def reject_tool(
     tool_id: int,
     reason: Optional[str] = None,
@@ -502,7 +502,7 @@ async def delete_category(
 # =====================================================
 # 工具官网映射管理 API
 # =====================================================
-from app.models.tool import ToolUrlMapping
+from app.models.tool import Tool, ToolUrlMapping
 from app.models.tool_submission import ToolSubmission
 from datetime import datetime
 
@@ -734,12 +734,18 @@ async def sync_url_mappings_from_github(
         results = await asyncio.gather(*[fetch_homepage(t) for t in tools])
         homepage_results = [r for r in results if r is not None]
 
-        # 批量处理结果
+        # 批量处理结果（去重并统一仓库名大小写）
+        processed_repos = set()
         for github_repo, homepage in homepage_results:
             if homepage:
+                normalized_repo = github_repo.lower().strip()
+                if normalized_repo in processed_repos:
+                    continue
+                processed_repos.add(normalized_repo)
+
                 # 检查映射是否已存在（使用小写比较）
                 stmt = select(ToolUrlMapping).where(
-                    ToolUrlMapping.github_repo == github_repo.lower()
+                    func.lower(ToolUrlMapping.github_repo) == normalized_repo
                 )
                 result = await db.execute(stmt)
                 existing = result.scalar_one_or_none()
@@ -751,7 +757,7 @@ async def sync_url_mappings_from_github(
                     updated_count += 1
                 else:
                     new_mapping = ToolUrlMapping(
-                        github_repo=github_repo,
+                        github_repo=normalized_repo,
                         official_url=homepage,
                         source="github_api"
                     )

@@ -2,16 +2,14 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search, X, Clock, Filter, ChevronDown, Star, Loader2, Sparkles, ArrowRight, History, Tag, Zap } from 'lucide-react';
-import { Input } from '@/components/ui/Input';
+import Image from 'next/image';
+import { Search, X, Clock, Filter, Star, Loader2, Sparkles, ArrowRight, History, Tag, Zap } from 'lucide-react';
 import { categoriesApi } from '@/lib/api';
 import type { Tool, Category } from '@/types';
-import Link from 'next/link';
 import { cn } from '@/lib/utils';
 
 const SEARCH_HISTORY_KEY = 'tool_search_history';
 const MAX_HISTORY = 10;
-const MAX_SUGGESTIONS = 8;
 
 interface HighlightedTextProps {
   text: string;
@@ -45,6 +43,31 @@ function parseTags(tagsStr: string | undefined): string[] {
   }
 }
 
+interface AdvancedSearchResult {
+  id: number;
+  name?: string;
+  name_zh?: string;
+  description?: string;
+  description_zh?: string;
+  tags?: string;
+  tags_zh?: string;
+  category_id?: number;
+  logo_url?: string;
+  github_repo?: string;
+  official_url?: string;
+  programming_language?: string;
+  current_version?: string;
+  github_stars?: number;
+  view_count?: number;
+  rating_avg?: number;
+  is_featured?: boolean;
+  is_verified?: boolean;
+  _highlighted?: {
+    name?: string;
+    description?: string;
+  };
+}
+
 export function AdvancedSearch() {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
@@ -56,7 +79,6 @@ export function AdvancedSearch() {
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [isLoading, setIsLoading] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const [highlightMap, setHighlightMap] = useState<Record<number, { name?: string; description?: string }>>({});
 
   // Filters
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
@@ -145,7 +167,7 @@ export function AdvancedSearch() {
     setIsLoading(true);
     setSelectedIndex(-1);
     try {
-      const body: Record<string, any> = {
+      const body: Record<string, unknown> = {
         query,
         page: 1,
         limit: 20,
@@ -164,7 +186,7 @@ export function AdvancedSearch() {
       const data = await res.json();
 
       // Map backend advanced search results to Tool-compatible format
-      const mapped: Tool[] = (data.results || []).map((r: any) => ({
+      const mapped: Tool[] = (data.results || []).map((r: AdvancedSearchResult) => ({
         id: r.id,
         name: r.name,
         name_en: r.name,
@@ -188,19 +210,6 @@ export function AdvancedSearch() {
         is_verified: r.is_verified,
       }));
       setResults(mapped);
-
-      // Build highlight map from backend response (_highlighted contains Meilisearch HTML-highlighted fields)
-      const hmap: Record<number, { name?: string; description?: string }> = {};
-      (data.results || []).forEach((r: any) => {
-        const hl = r._highlighted || {};
-        // Meilisearch returns HTML with <em> tags for highlighted terms
-        // We'll use the plain name/description if no highlight, or parse <em> later
-        hmap[r.id] = {
-          name: hl.name || r.name,
-          description: hl.description || r.description,
-        };
-      });
-      setHighlightMap(hmap);
 
       // Update suggestions from backend response
       if (data.suggestions) setSuggestions(data.suggestions);
@@ -270,16 +279,6 @@ export function AdvancedSearch() {
     );
   };
 
-  const allTags = useMemo(() => {
-    const tagSet = new Set<string>();
-    results.forEach((tool: Tool) => {
-      parseTags(tool.tags).forEach(t => tagSet.add(t));
-      parseTags(tool.tags_en).forEach(t => tagSet.add(t));
-      parseTags(tool.tags_zh).forEach(t => tagSet.add(t));
-    });
-    return Array.from(tagSet).slice(0, 30);
-  }, [results]);
-
   const programmingLanguages = useMemo(() => {
     const langSet = new Set<string>();
     results.forEach((tool: Tool) => {
@@ -334,7 +333,11 @@ export function AdvancedSearch() {
                   e.preventDefault();
                   setSelectedIndex(prev => Math.max(prev - 1, -1));
                 } else if (e.key === 'Enter') {
-                  handleSubmit(e as any);
+                  if (query.trim()) {
+                    saveHistory(query.trim());
+                    performSearch();
+                    setShowSuggestions(false);
+                  }
                 } else if (e.key === 'Escape') {
                   setIsOpen(false);
                 }
@@ -500,7 +503,6 @@ export function AdvancedSearch() {
                   ...parseTags(tool.tags_en),
                   ...parseTags(tool.tags_zh),
                 ];
-                const highlight = highlightMap[tool.id] || {};
                 return (
                   <div
                     key={tool.id}
@@ -513,7 +515,13 @@ export function AdvancedSearch() {
                     {/* Logo */}
                     <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center flex-shrink-0 overflow-hidden">
                       {tool.logo_url ? (
-                        <img src={tool.logo_url} alt={name} className="w-full h-full object-cover" />
+                        <Image
+                          src={tool.logo_url}
+                          alt={name}
+                          width={44}
+                          height={44}
+                          className="w-full h-full object-cover"
+                        />
                       ) : (
                         <span className="text-base font-bold text-slate-500">{(name as string).charAt(0).toUpperCase()}</span>
                       )}

@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { SearchModal } from '@/components/tools/SearchModal';
 import { useAuthStore } from '@/lib/store';
-import { MessageSquare, CheckCircle, XCircle, Pin, Trash2, Loader2 } from 'lucide-react';
+import { MessageSquare, Pin, Trash2, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/utils';
 import api from '@/lib/api';
@@ -33,19 +33,10 @@ export default function CommentsPage() {
   const [actionLoading, setActionLoading] = useState<number | null>(null);
   const [filter, setFilter] = useState<'all' | 'deleted'>('all');
 
-  useEffect(() => {
-    if (!user || !isAdmin()) {
-      router.push('/login');
-      return;
-    }
-
-    fetchComments();
-  }, [user, isAdmin, router, filter]);
-
-  const fetchComments = async () => {
+  const fetchComments = useCallback(async () => {
     setLoading(true);
     try {
-      const params: Record<string, any> = { limit: 100 };
+      const params: Record<string, string | number | boolean> = { limit: 100 };
       if (filter === 'deleted') {
         params.is_deleted = true;
       }
@@ -59,7 +50,16 @@ export default function CommentsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filter, token]);
+
+  useEffect(() => {
+    if (!user || !isAdmin()) {
+      router.push('/login');
+      return;
+    }
+
+    fetchComments();
+  }, [fetchComments, isAdmin, router, user]);
 
   const handlePin = async (commentId: number) => {
     setActionLoading(commentId);

@@ -4,7 +4,6 @@ import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { Copy, Check } from 'lucide-react';
-import { cn } from '@/lib/utils';
 
 interface MessageRendererProps {
   content: string;
@@ -24,7 +23,7 @@ export function MessageRenderer({ content, isStreaming }: MessageRendererProps) 
     <div className="message-content prose prose-sm max-w-none">
       <ReactMarkdown
         components={{
-          code({ className, children, ...props }) {
+          code({ className, children }) {
             const match = /language-(\w+)/.exec(className || '');
             const code = String(children).replace(/\n$/, '');
             const id = `code-${Math.random().toString(36).substr(2, 9)}`;

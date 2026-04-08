@@ -6,7 +6,6 @@ import { Footer } from '@/components/layout/Footer';
 import { SearchModal } from '@/components/tools/SearchModal';
 import { Send, Bot, User, Sparkles, Wand2, GitCompare, MessageSquare, ThumbsUp, ThumbsDown, Copy, Check, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { useChatStore } from '@/lib/store';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 
@@ -157,7 +156,7 @@ export default function ChatPage() {
                       : msg
                   ));
                 }
-              } catch (e) {
+              } catch {
                 // Skip malformed JSON
               }
             }

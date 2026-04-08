@@ -2,7 +2,6 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { Send, Bot, X, Sparkles, Loader2 } from 'lucide-react';
-import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/utils';
 import { useChatStore } from '@/lib/store';
 import { ragApi } from '@/lib/api';
@@ -50,7 +49,7 @@ export function AIChatV2() {
         content: response.data.response,
         sources: response.data.tools,
       });
-    } catch (error) {
+    } catch {
       // Mock response for demo
       addMessage({
         role: 'assistant',

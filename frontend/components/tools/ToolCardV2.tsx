@@ -1,7 +1,19 @@
 'use client';
 
 import Link from 'next/link';
-import { Star, Github } from 'lucide-react';
+import {
+  Star,
+  Server,
+  Network,
+  Cpu,
+  Bot,
+  Shield,
+  Globe,
+  Database,
+  Terminal,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { cn } from '@/lib/utils';
 import type { Tool } from '@/types';
@@ -21,17 +33,18 @@ function parseTags(tags: string | undefined | null): string[] {
   }
 }
 
-// Category icon mapping
-const categoryIcons: Record<string, string> = {
-  os: 'Server',
-  distributed: 'Network',
-  algorithms: 'Cpu',
-  ai: 'Bot',
-  security: 'Shield',
-  network: 'Globe',
-  database: 'Database',
-  compiler: 'Terminal',
-  tools: 'Wrench',
+const defaultIcon = Wrench;
+
+const categoryIcons: Record<string, LucideIcon> = {
+  os: Server,
+  distributed: Network,
+  algorithms: Cpu,
+  ai: Bot,
+  security: Shield,
+  network: Globe,
+  database: Database,
+  compiler: Terminal,
+  tools: Wrench,
 };
 
 const categoryColors: Record<string, string> = {
@@ -51,10 +64,7 @@ export function ToolCardV2({ tool }: ToolCardV2Props) {
   const tags = parseTags(tagsStr);
   const slug = tool.categories?.[0]?.slug || 'tools';
   const colorClass = categoryColors[slug] || 'from-slate-500 to-slate-400';
-  const iconName = categoryIcons[slug] || 'Wrench';
-
-  // Dynamic icon component
-  const IconComponent = getIcon(iconName);
+  const IconComponent = categoryIcons[slug] || defaultIcon;
 
   return (
     <Link href={`/tools/${tool.id}`} className="block">
@@ -127,35 +137,4 @@ function formatStars(num: number): string {
     return (num / 1000).toFixed(1) + 'k';
   }
   return num.toString();
-}
-
-// Simple icon mapper
-function getIcon(name: string) {
-  const icons: Record<string, any> = {
-    Server: 'Server',
-    Network: 'Network',
-    Cpu: 'Cpu',
-    Bot: 'Bot',
-    Shield: 'Shield',
-    Globe: 'Globe',
-    Database: 'Database',
-    Terminal: 'Terminal',
-    Wrench: 'Wrench',
-  };
-
-  // Return a default icon component
-  return ({ className }: { className?: string }) => (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
-    </svg>
-  );
 }

@@ -4,13 +4,13 @@ import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { SearchModal } from '@/components/tools/SearchModal';
 import { AIChatV2 } from '@/components/tools/AIChatV2';
-import { ToolCard } from '@/components/tools/ToolCard';
 import { historyApi } from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Clock, Trash2, AlertCircle } from 'lucide-react';
+import Image from 'next/image';
+import { Clock, Trash2 } from 'lucide-react';
 import type { Tool } from '@/types';
 
 interface HistoryItem {
@@ -104,7 +104,13 @@ export default function HistoryPage() {
                   {/* Logo */}
                   <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center flex-shrink-0">
                     {item.tool?.logo_url ? (
-                      <img src={item.tool.logo_url} alt="" className="w-full h-full rounded-xl object-cover" />
+                      <Image
+                        src={item.tool.logo_url}
+                        alt=""
+                        width={48}
+                        height={48}
+                        className="w-full h-full rounded-xl object-cover"
+                      />
                     ) : (
                       <span className="text-xl font-bold text-white">
                         {((item.tool?.name || 'T') as string).charAt(0)}

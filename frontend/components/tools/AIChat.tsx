@@ -4,10 +4,8 @@ import { useState, useRef, useEffect } from 'react';
 import { Send, Bot, X, Loader2, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { Card } from '@/components/ui/Card';
 import { useChatStore } from '@/lib/store';
 import { useTranslation } from '@/hooks/useTranslation';
-import { ragApi } from '@/lib/api';
 import { ThinkingChain } from './ThinkingChain';
 import { MessageRenderer } from './MessageRenderer';
 import Link from 'next/link';
@@ -24,7 +22,7 @@ export function AIChat() {
   const [input, setInput] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const { messages, addMessage, updateMessage, isLoading, setLoading, clear, thinkingSteps, addThinkingStep, clearThinkingSteps } = useChatStore();
+  const { messages, addMessage, updateMessage, isLoading, setLoading, clear, addThinkingStep, clearThinkingSteps } = useChatStore();
   const { t } = useTranslation();
 
   const scrollToBottom = () => {
@@ -102,7 +100,7 @@ export function AIChat() {
           }
         }
       }
-    } catch (error) {
+    } catch {
       addMessage({
         role: 'assistant',
         content: '抱歉，请稍后重试。',

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { User, Tool, Comment, ThinkingStep } from '@/types';
+import type { User, Tool, ThinkingStep } from '@/types';
 
 // Auth Store
 interface AuthState {
@@ -54,6 +54,8 @@ interface FavoritesState {
 
 import { favoritesApi } from '@/lib/api';
 
+type FavoriteApiItem = { tool_id: number } & Record<string, unknown>;
+
 export const useFavoritesStore = create<FavoritesState>()(
   persist(
     (set, get) => ({
@@ -70,7 +72,7 @@ export const useFavoritesStore = create<FavoritesState>()(
         set({ isLoading: true });
         try {
           const response = await favoritesApi.list();
-          const ids = (response.data.favorites || []).map((f: any) => f.tool_id);
+          const ids = (response.data.favorites || []).map((f: FavoriteApiItem) => f.tool_id);
           set({ ids, isLoading: false, isSynced: true });
         } catch {
           set({ isLoading: false, isSynced: true });
@@ -148,7 +150,7 @@ interface ChatState {
 
 export const useChatStore = create<ChatState>()(
   persist(
-    (set, get) => ({
+    (set) => ({
       messages: [],
       isLoading: false,
       thinkingSteps: [],
@@ -208,7 +210,7 @@ export const useUIStore = create<UIState>()(
       setTheme: (theme) => set({ theme }),
       setTranslations: (translations) => set({ translations }),
       t: (key, section = 'common') => {
-        const { translations, locale } = get();
+        const { translations } = get();
         return translations[section]?.[key] || translations['common']?.[key] || key;
       },
     }),

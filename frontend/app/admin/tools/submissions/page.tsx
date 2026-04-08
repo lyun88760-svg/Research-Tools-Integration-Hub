@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { adminSubmissionsApi } from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import type { ToolSubmission } from '@/types';
-import { Loader2, Check, X, Eye, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+import { Loader2, Check, X, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 
 export default function AdminSubmissionsPage() {
   const router = useRouter();
@@ -24,15 +24,7 @@ export default function AdminSubmissionsPage() {
   const [actionType, setActionType] = useState<'pending' | 'all'>('pending');
   const [statusFilter, setStatusFilter] = useState<string>('');
 
-  useEffect(() => {
-    if (!user || !isAdmin()) {
-      router.push('/login');
-      return;
-    }
-    fetchSubmissions();
-  }, [user, page, actionType, statusFilter]);
-
-  const fetchSubmissions = async () => {
+  const fetchSubmissions = useCallback(async () => {
     setLoading(true);
     try {
       const params = { page, limit: 20 };
@@ -50,7 +42,15 @@ export default function AdminSubmissionsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [actionType, page, statusFilter]);
+
+  useEffect(() => {
+    if (!user || !isAdmin()) {
+      router.push('/login');
+      return;
+    }
+    fetchSubmissions();
+  }, [fetchSubmissions, isAdmin, router, user]);
 
   const handleApprove = async (id: number) => {
     if (!confirm('确定要通过这个提交吗？')) return;

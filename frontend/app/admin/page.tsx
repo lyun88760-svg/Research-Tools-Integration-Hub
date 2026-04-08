@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -18,7 +18,7 @@ import { useAuthStore } from '@/lib/store';
 export default function AdminDashboard() {
   const router = useRouter();
   const { user, isAdmin } = useAuthStore();
-  const [activeTab, setActiveTab] = useState('tools');
+  const activeTab = 'tools';
 
   useEffect(() => {
     // Check if user is admin

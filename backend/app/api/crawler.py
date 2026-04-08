@@ -462,7 +462,7 @@ async def get_csdn_article_endpoint(
     return result
 
 
-@router.post("/csdn/{tool_id}")
+@router.post("/csdn/{tool_id:int}")
 async def fetch_and_update_csdn_tutorial(
     tool_id: int,
     current_user: TokenData = Depends(AdminGuard)
@@ -558,7 +558,7 @@ async def fetch_and_update_csdn_tutorial(
         }
 
 
-@router.post("/csdn/{tool_id}/both")
+@router.post("/csdn/{tool_id:int}/both")
 async def fetch_both_tutorials(
     tool_id: int,
     current_user: TokenData = Depends(AdminGuard)

@@ -97,10 +97,10 @@ async def list_all_comments(
 
     # 获取评论列表
     query = f"""
-        SELECT c.*, u.username, t.name as tool_name
+        SELECT c.*, u.username, tt.name AS tool_name
         FROM comments c
         LEFT JOIN users u ON c.user_id = u.id
-        LEFT JOIN tools t ON c.tool_id = t.id
+        LEFT JOIN tool_translations tt ON c.tool_id = tt.tool_id AND tt.locale = 'zh'
         WHERE {where_clause}
         ORDER BY c.created_at DESC
         LIMIT ? OFFSET ?
@@ -148,6 +148,7 @@ async def pin_comment(
 
     db_path = "data/research_tools.db"
     conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
 
     # 检查评论是否存在
@@ -189,6 +190,7 @@ async def delete_comment_admin(
 
     db_path = "data/research_tools.db"
     conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
 
     # 检查评论是否存在
@@ -201,7 +203,7 @@ async def delete_comment_admin(
         raise HTTPException(status_code=404, detail="评论不存在")
 
     # 如果有评分，更新工具评分统计
-    if existing["rating"]:
+    if existing["rating"] is not None:
         cursor.execute("""
             UPDATE tools
             SET rating_count = rating_count - 1,

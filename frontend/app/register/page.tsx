@@ -23,7 +23,7 @@ export default function RegisterPage() {
     setError('');
 
     try {
-      const response = await authApi.register(email, username, password);
+      await authApi.register(email, username, password);
       // Auto login after register
       const loginRes = await authApi.login(email, password);
       // Get user data
@@ -32,8 +32,9 @@ export default function RegisterPage() {
       setTimeout(() => {
         router.push('/');
       }, 100);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || '注册失败');
+    } catch (err: unknown) {
+      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      setError(detail || '注册失败');
     } finally {
       setLoading(false);
     }

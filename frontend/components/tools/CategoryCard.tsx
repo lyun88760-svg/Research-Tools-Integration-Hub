@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, Server, Cpu, Network, Database, Shield, Terminal, Bot, Code2, Languages, Wrench, Brain, Globe } from 'lucide-react';
+import { ArrowRight, Server, Cpu, Network, Database, Shield, Terminal, Code2, Languages, Wrench, Brain, Globe } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/Card';
 import type { Category } from '@/types';
 

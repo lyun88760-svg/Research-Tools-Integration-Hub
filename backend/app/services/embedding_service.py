@@ -55,7 +55,7 @@ class EmbeddingService:
             from app.core.config import settings
             db_path = settings.SQLite_DB_PATH
         self.db_path = str(db_path)
-        self.embedding_dim = 1536  # OpenAI ada-002
+        self.embedding_dim = 1024  # embedding-2 is 1024 dims
 
     def _get_connection(self) -> sqlite3.Connection:
         """获取数据库连接"""

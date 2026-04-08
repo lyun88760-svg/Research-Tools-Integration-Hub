@@ -153,9 +153,12 @@ async def rate_limit_middleware(
         return response
 
     # 跳过已认证的管理员
-    if hasattr(request.state, 'user') and getattr(request.state.user, 'role') == 'admin':
-        response = await call_next(request)
-        return response
+    if hasattr(request.state, "user"):
+        user = request.state.user
+        role = user.role if hasattr(user, "role") else (user.get("role") if isinstance(user, dict) else None)
+        if role == "admin":
+            response = await call_next(request)
+            return response
 
     # 检查速率限制
     allowed, remaining = await rate_limiter.is_allowed(
@@ -239,5 +242,5 @@ def get_rate_limit_config():
         "default": {"limit": 100, "window": 60},
         "api_specific": API_RATE_LIMITS,
         "banned_clients_count": len(rate_limiter.bans),
-        "active_requests_count": sum(len(reqs) for reqs in rate_limiter.values())
+        "active_requests_count": sum(len(reqs) for reqs in rate_limiter.requests.values())
     }

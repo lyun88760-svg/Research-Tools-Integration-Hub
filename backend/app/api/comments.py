@@ -196,6 +196,7 @@ async def update_comment(
 
     db_path = "data/research_tools.db"
     conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
 
     # 验证评论存在且属于当前用户
@@ -208,7 +209,7 @@ async def update_comment(
         raise HTTPException(status_code=404, detail="Comment not found or access denied")
 
     # 更新评分时需要调整工具的评分统计
-    if comment.rating and comment.rating != existing["rating"]:
+    if comment.rating is not None and comment.rating != existing["rating"]:
         old_rating = existing["rating"] or 0
         diff = comment.rating - old_rating
         cursor.execute("""
@@ -226,10 +227,39 @@ async def update_comment(
         WHERE id = ?
     """, (comment.content, comment.rating, now, comment_id))
 
+    # 返回更新后的完整评论，满足 response_model
+    updated_comment = cursor.execute("""
+        SELECT c.*, u.username, u.avatar_url
+        FROM comments c
+        LEFT JOIN users u ON c.user_id = u.id
+        WHERE c.id = ?
+    """, (comment_id,)).fetchone()
+
     conn.commit()
     conn.close()
 
-    return {"status": "success"}
+    if not updated_comment:
+        raise HTTPException(status_code=404, detail="Comment not found after update")
+
+    updated = dict(updated_comment)
+    return {
+        "id": updated.get("id"),
+        "tool_id": updated.get("tool_id"),
+        "user_id": updated.get("user_id"),
+        "parent_id": updated.get("parent_id"),
+        "rating": updated.get("rating"),
+        "content": updated.get("content"),
+        "is_edited": bool(updated.get("is_edited")),
+        "is_pinned": bool(updated.get("is_pinned")),
+        "is_deleted": bool(updated.get("is_deleted")),
+        "created_at": updated.get("created_at"),
+        "updated_at": updated.get("updated_at"),
+        "user": {
+            "id": updated.get("user_id"),
+            "username": updated.get("username"),
+            "avatar_url": updated.get("avatar_url")
+        }
+    }
 
 
 @router.delete("/comments/{comment_id}")
@@ -242,6 +272,7 @@ async def delete_comment(
 
     db_path = "data/research_tools.db"
     conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
 
     # 验证评论存在且属于当前用户
@@ -261,7 +292,7 @@ async def delete_comment(
     """, (now, comment_id))
 
     # 如果有评分，减少工具的评分统计
-    if existing["rating"]:
+    if existing["rating"] is not None:
         cursor.execute("""
             UPDATE tools
             SET rating_count = rating_count - 1,
