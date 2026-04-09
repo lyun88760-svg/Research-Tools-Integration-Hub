@@ -45,29 +45,31 @@ export function Header() {
   return (
     <header className="sticky top-0 z-50 w-full border-b border-slate-100 bg-white/80 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        {/* Logo */}
-        <Link href="/" className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900">
-            <span className="text-lg font-bold text-white">T</span>
-          </div>
-          <span className="text-xl font-bold tracking-tight">科研工具</span>
-        </Link>
+        <div className="flex items-center gap-8">
+          {/* Logo */}
+          <Link href="/" className="flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900">
+              <span className="text-lg font-bold text-white">T</span>
+            </div>
+            <span className="text-xl font-bold tracking-tight shrink-0">科研工具</span>
+          </Link>
 
-        {/* Desktop Navigation */}
-        <nav className="hidden md:flex items-center gap-6">
-          {navItems.map((item) => (
-            <Link
-              key={item.key}
-              href={item.href}
-              className={cn(
-                'text-sm font-medium transition-colors hover:text-slate-900',
-                pathname === item.href ? 'text-slate-900' : 'text-slate-500'
-              )}
-            >
-              {getNavLabel(item.key)}
-            </Link>
-          ))}
-        </nav>
+          {/* Desktop Navigation */}
+          <nav className="hidden lg:flex items-center gap-6">
+            {navItems.map((item) => (
+              <Link
+                key={item.key}
+                href={item.href}
+                className={cn(
+                  'text-sm font-medium transition-colors hover:text-slate-900',
+                  pathname === item.href ? 'text-slate-900' : 'text-slate-500'
+                )}
+              >
+                {getNavLabel(item.key)}
+              </Link>
+            ))}
+          </nav>
+        </div>
 
         {/* Right Side */}
         <div className="flex items-center gap-3">

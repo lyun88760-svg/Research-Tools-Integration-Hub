@@ -87,8 +87,11 @@ def _parse_entry(entry: ET.Element) -> dict[str, Any]:
 
 async def search_papers(query: str, start: int = 0, max_results: int = 10, sort_by: str = "relevance", sort_order: str = "descending") -> dict[str, Any]:
     """Search arXiv papers by query."""
+    terms = [t for t in query.split() if t]
+    search_query = " AND ".join(f"all:{t}" for t in terms) if terms else "all:"
+    
     params = {
-        "search_query": f"all:{query}",
+        "search_query": search_query,
         "start": start,
         "max_results": max_results,
         "sortBy": sort_by,

@@ -8,9 +8,22 @@ from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from typing import Union, Any
+from enum import Enum
 import logging
 
 from app.core.logging import api_logger
+
+class ErrorCode(str, Enum):
+    INTERNAL_ERROR = "internal_error"
+    NOT_FOUND = "not_found"
+    BAD_REQUEST = "bad_request"
+    UNAUTHORIZED = "unauthorized"
+    FORBIDDEN = "forbidden"
+    CONFLICT = "conflict"
+    VALIDATION_ERROR = "validation_error"
+    RATE_LIMIT_EXCEEDED = "rate_limit_exceeded"
+    SERVICE_UNAVAILABLE = "service_unavailable"
+
 
 
 class AppException(Exception):
@@ -20,7 +33,7 @@ class AppException(Exception):
         self,
         message: str,
         status_code: int = status.HTTP_500_INTERNAL_SERVER_ERROR,
-        error_code: str = "internal_error",
+        error_code: str = ErrorCode.INTERNAL_ERROR,
         details: Any = None
     ):
         self.message = message
@@ -37,7 +50,7 @@ class NotFoundException(AppException):
         super().__init__(
             message=message,
             status_code=status.HTTP_404_NOT_FOUND,
-            error_code="not_found",
+            error_code=ErrorCode.NOT_FOUND,
             details=details
         )
 
@@ -49,7 +62,7 @@ class BadRequestException(AppException):
         super().__init__(
             message=message,
             status_code=status.HTTP_400_BAD_REQUEST,
-            error_code="bad_request",
+            error_code=ErrorCode.BAD_REQUEST,
             details=details
         )
 
@@ -61,7 +74,7 @@ class UnauthorizedException(AppException):
         super().__init__(
             message=message,
             status_code=status.HTTP_401_UNAUTHORIZED,
-            error_code="unauthorized",
+            error_code=ErrorCode.UNAUTHORIZED,
             details=details
         )
 
@@ -73,7 +86,7 @@ class ForbiddenException(AppException):
         super().__init__(
             message=message,
             status_code=status.HTTP_403_FORBIDDEN,
-            error_code="forbidden",
+            error_code=ErrorCode.FORBIDDEN,
             details=details
         )
 
@@ -85,7 +98,7 @@ class ConflictException(AppException):
         super().__init__(
             message=message,
             status_code=status.HTTP_409_CONFLICT,
-            error_code="conflict",
+            error_code=ErrorCode.CONFLICT,
             details=details
         )
 
@@ -97,7 +110,7 @@ class ValidationException(AppException):
         super().__init__(
             message=message,
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            error_code="validation_error",
+            error_code=ErrorCode.VALIDATION_ERROR,
             details=details
         )
 
@@ -109,7 +122,7 @@ class RateLimitException(AppException):
         super().__init__(
             message=message,
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            error_code="rate_limit_exceeded",
+            error_code=ErrorCode.RATE_LIMIT_EXCEEDED,
             details={"retry_after": retry_after}
         )
 
@@ -121,7 +134,7 @@ class ServiceUnavailableException(AppException):
         super().__init__(
             message=message,
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            error_code="service_unavailable",
+            error_code=ErrorCode.SERVICE_UNAVAILABLE,
             details=details
         )
 
@@ -198,7 +211,7 @@ async def validation_exception_handler(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content={
             "success": False,
-            "error": "validation_error",
+            "error": ErrorCode.VALIDATION_ERROR,
             "message": "Request validation failed",
             "errors": formatted_errors
         }
@@ -232,7 +245,7 @@ async def general_exception_handler(request: Request, exc: Exception) -> JSONRes
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={
                 "success": False,
-                "error": "internal_error",
+                "error": ErrorCode.INTERNAL_ERROR,
                 "message": str(exc),
                 "type": type(exc).__name__
             }
@@ -242,7 +255,7 @@ async def general_exception_handler(request: Request, exc: Exception) -> JSONRes
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={
                 "success": False,
-                "error": "internal_error",
+                "error": ErrorCode.INTERNAL_ERROR,
                 "message": "An internal server error occurred"
             }
         )

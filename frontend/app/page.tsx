@@ -1,17 +1,19 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { BookOpen, Clock, Star } from 'lucide-react';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
-import { ToolCardV2 } from '@/components/tools/ToolCardV2';
-import { SearchModal } from '@/components/tools/SearchModal';
-import { AdvancedSearch } from '@/components/tools/AdvancedSearch';
+import { CategoryCard, defaultCategories } from '@/components/tools/CategoryCard';
 import { AIChatV2 } from '@/components/tools/AIChatV2';
+import { AdvancedSearch } from '@/components/tools/AdvancedSearch';
+import { LiteratureSection } from '@/components/tools/LiteratureSection';
+import { SearchModal } from '@/components/tools/SearchModal';
+import { ToolCardV2 } from '@/components/tools/ToolCardV2';
 import { toolsApi, categoriesApi } from '@/lib/api';
-import { Star, Clock } from 'lucide-react';
-import type { Tool, Category } from '@/types';
-import { defaultCategories } from '@/components/tools/CategoryCard';
-import Link from 'next/link';
+import { useAuthStore } from '@/lib/store';
+import type { Category, Tool } from '@/types';
 
 const sortOptions: Array<{ key: 'stars' | 'rating' | 'created_at'; icon?: typeof Star; label: string }> = [
   { key: 'stars', icon: Star, label: '热门' },
@@ -24,14 +26,22 @@ export default function Home() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [sortBy, setSortBy] = useState<'stars' | 'rating' | 'created_at'>('stars');
+  const [selectedLiteratureToolId, setSelectedLiteratureToolId] = useState<number | null>(null);
+  const { user } = useAuthStore();
 
-  // Sort tools locally when API fails
   const sortedTools = [...tools].sort((a, b) => {
     if (sortBy === 'stars') return (b.github_stars || 0) - (a.github_stars || 0);
     if (sortBy === 'rating') return (b.rating_avg || 0) - (a.rating_avg || 0);
-    if (sortBy === 'created_at') return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+    if (sortBy === 'created_at') {
+      return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+    }
     return 0;
   });
+
+  const categoryItems = categories.length > 0 ? categories : defaultCategories;
+  const literatureTools = sortedTools.slice(0, 6);
+  const selectedLiteratureTool =
+    literatureTools.find((tool) => tool.id === selectedLiteratureToolId) ?? literatureTools[0] ?? null;
 
   useEffect(() => {
     const fetchData = async () => {
@@ -41,6 +51,7 @@ export default function Home() {
           toolsApi.list({ sort_by: sortBy, page_size: 12 }),
           categoriesApi.list(),
         ]);
+
         setTools(toolsRes.data || []);
         setCategories(categoriesRes.data || []);
       } catch {
@@ -51,86 +62,133 @@ export default function Home() {
       }
     };
 
-    fetchData();
+    void fetchData();
   }, [sortBy]);
+
+  useEffect(() => {
+    if (!literatureTools.length) {
+      setSelectedLiteratureToolId(null);
+      return;
+    }
+
+    if (!selectedLiteratureToolId || !literatureTools.some((tool) => tool.id === selectedLiteratureToolId)) {
+      setSelectedLiteratureToolId(literatureTools[0].id);
+    }
+  }, [literatureTools, selectedLiteratureToolId]);
 
   return (
     <div className="min-h-screen bg-slate-50">
       <Header />
 
-      {/* Replace Header search with Cmd+K Modal */}
-      <div className="fixed top-3 right-32 z-50 flex items-center gap-2">
-        <SearchModal />
-        <AdvancedSearch />
-      </div>
-
       <main className="flex-1">
-        {/* Hero Section */}
-        <div className="bg-white border-b border-slate-100">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        <section className="border-b border-slate-100 bg-white">
+          <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
             <div className="max-w-3xl">
-              <h1 className="text-4xl sm:text-5xl font-bold text-slate-900 tracking-tight mb-4">
+              <h1 className="mb-4 text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
                 发现优质科研工具
               </h1>
-              <p className="text-xl text-slate-500 mb-8">
-                计算机科学与技术科研工具分发与评价平台
+              <p className="mb-8 text-xl text-slate-500">
+                面向计算机科学与技术研究者的工具分发、评价与文献协作平台。
               </p>
               <SearchModal />
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* Categories Section */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-          <div className="flex items-center justify-between mb-6">
+        <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+          <div className="mb-6 flex items-center justify-between">
             <h2 className="text-xl font-bold text-slate-900">分类浏览</h2>
-            <Link
-              href="/categories"
-              className="text-sm text-blue-600 hover:text-blue-700 font-medium"
-            >
-              查看全部 →
+            <Link href="/categories" className="text-sm font-medium text-blue-600 hover:text-blue-700">
+              查看全部
             </Link>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            {(categories.length > 0 ? categories : defaultCategories)
-              .slice(0, 8)
-              .map((category) => (
-                <Link
-                  key={category.id}
-                  href={`/categories/${category.slug}`}
-                  className="group p-4 bg-white rounded-xl border border-slate-100 hover:border-slate-200 hover:shadow-md transition-all"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center">
-                      <span className="text-white text-lg">📁</span>
-                    </div>
-                    <div>
-                      <h3 className="font-medium text-slate-900 group-hover:text-blue-600">
-                        {category.name_zh}
-                      </h3>
-                      <p className="text-xs text-slate-400">{category.name_en}</p>
-                    </div>
-                  </div>
-                </Link>
-              ))}
-          </div>
-        </div>
 
-        {/* Tools Section */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="flex items-center justify-between mb-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {categoryItems.slice(0, 8).map((category) => (
+              <CategoryCard key={category.id} category={category} />
+            ))}
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
+          <div className="rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+              <div className="max-w-3xl">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-100 text-blue-700">
+                    <BookOpen className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-2xl font-bold text-slate-900">首页文献工作台</h2>
+                    <p className="text-sm text-slate-500">把工具文献检索、导入和 AI 概括直接放到首页。</p>
+                  </div>
+                </div>
+                <p className="mt-4 text-sm leading-relaxed text-slate-500">
+                  选择一个工具后，下面会直接展开完整文献区。未登录也能查看文献和检索入口，登录后可以生成摘要、导入 arXiv 和维护文献。
+                </p>
+              </div>
+
+              {selectedLiteratureTool && (
+                <Link
+                  href={`/tools/${selectedLiteratureTool.id}`}
+                  className="inline-flex items-center rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
+                >
+                  打开详情页
+                </Link>
+              )}
+            </div>
+
+            {literatureTools.length > 0 ? (
+              <>
+                <div className="mt-6 flex flex-wrap gap-2">
+                  {literatureTools.map((tool) => {
+                    const isSelected = selectedLiteratureTool?.id === tool.id;
+                    const toolName = tool.name || tool.name_zh || tool.name_en || `工具 ${tool.id}`;
+
+                    return (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        onClick={() => setSelectedLiteratureToolId(tool.id)}
+                        className={`rounded-xl border px-4 py-2 text-sm font-medium transition-colors ${
+                          isSelected
+                            ? 'border-slate-900 bg-slate-900 text-white'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        {toolName}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {selectedLiteratureTool && (
+                  <div className="mt-6">
+                    <LiteratureSection toolId={selectedLiteratureTool.id} currentUser={user} />
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="mt-6 rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-6 py-10 text-center text-slate-500">
+                暂无可展示的工具，文献工作台会在工具数据加载后显示。
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+          <div className="mb-6 flex items-center justify-between">
             <h2 className="text-xl font-bold text-slate-900">工具列表</h2>
 
-            {/* Sort Options */}
             <div className="flex gap-2">
               {sortOptions.map((option) => (
                 <button
                   key={option.key}
                   onClick={() => setSortBy(option.key)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
                     sortBy === option.key
                       ? 'bg-slate-900 text-white'
-                      : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                      : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
                   }`}
                 >
                   {option.label}
@@ -139,42 +197,38 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Grid */}
           {isLoading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {[...Array(8)].map((_, i) => (
-                <div
-                  key={i}
-                  className="bg-white rounded-2xl border border-slate-100 p-5 animate-pulse"
-                >
-                  <div className="flex items-start justify-between mb-4">
-                    <div className="w-12 h-12 bg-slate-200 rounded-xl" />
-                    <div className="w-16 h-6 bg-slate-200 rounded-full" />
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {[...Array(8)].map((_, index) => (
+                <div key={index} className="animate-pulse rounded-2xl border border-slate-100 bg-white p-5">
+                  <div className="mb-4 flex items-start justify-between">
+                    <div className="h-12 w-12 rounded-xl bg-slate-200" />
+                    <div className="h-6 w-16 rounded-full bg-slate-200" />
                   </div>
-                  <div className="h-6 bg-slate-200 rounded mb-2" />
-                  <div className="h-4 bg-slate-200 rounded mb-4" />
+                  <div className="mb-2 h-6 rounded bg-slate-200" />
+                  <div className="mb-4 h-4 rounded bg-slate-200" />
                   <div className="flex gap-2">
-                    <div className="w-12 h-5 bg-slate-200 rounded" />
-                    <div className="w-12 h-5 bg-slate-200 rounded" />
+                    <div className="h-5 w-12 rounded bg-slate-200" />
+                    <div className="h-5 w-12 rounded bg-slate-200" />
                   </div>
                 </div>
               ))}
             </div>
           ) : sortedTools.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
               {sortedTools.map((tool) => (
                 <ToolCardV2 key={tool.id} tool={tool} />
               ))}
             </div>
           ) : (
-            <div className="text-center py-16">
-              <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-slate-100 flex items-center justify-center">
-                <span className="text-4xl">🔍</span>
+            <div className="py-16 text-center">
+              <div className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-slate-100">
+                <span className="text-4xl">?</span>
               </div>
               <p className="text-slate-500">暂无工具</p>
             </div>
           )}
-        </div>
+        </section>
       </main>
 
       <Footer />
@@ -182,129 +236,3 @@ export default function Home() {
     </div>
   );
 }
-
-// Demo tools
-const demoTools = [
-  {
-    id: 1,
-    name: 'GraphBLAS',
-    description: '高性能图计算标准库，基于稀疏矩阵运算',
-    github_repo: 'NVIDIA/GraphBLAS',
-    stars: 1234,
-    forks: 234,
-    version: '3.0.0',
-    view_count: 5678,
-    rating: 4.8,
-    status: 'approved',
-    created_at: '2024-01-01',
-    updated_at: '2024-01-01',
-    tags: ['图计算', '高性能', 'GPU'],
-  },
-  {
-    id: 2,
-    name: 'Redis',
-    description: '开源内存数据结构存储',
-    github_repo: 'redis/redis',
-    stars: 99000,
-    forks: 19000,
-    version: '7.2.0',
-    view_count: 100000,
-    rating: 4.9,
-    status: 'approved',
-    created_at: '2024-01-01',
-    updated_at: '2024-01-01',
-    tags: ['数据库', '缓存', '分布式'],
-  },
-  {
-    id: 3,
-    name: 'TensorFlow',
-    description: '端到端开源机器学习平台',
-    github_repo: 'tensorflow/tensorflow',
-    stars: 180000,
-    forks: 89000,
-    version: '2.15.0',
-    view_count: 500000,
-    rating: 4.7,
-    status: 'approved',
-    created_at: '2024-01-01',
-    updated_at: '2024-01-01',
-    tags: ['机器学习', '深度学习', 'AI'],
-  },
-  {
-    id: 4,
-    name: 'Kubernetes',
-    description: '容器编排平台',
-    github_repo: 'kubernetes/kubernetes',
-    stars: 99000,
-    forks: 36000,
-    version: '1.28',
-    view_count: 200000,
-    rating: 4.8,
-    status: 'approved',
-    created_at: '2024-01-01',
-    updated_at: '2024-01-01',
-    tags: ['容器', '编排', '分布式'],
-  },
-  {
-    id: 5,
-    name: 'Rust',
-    description: '系统编程语言',
-    github_repo: 'rust-lang/rust',
-    stars: 88000,
-    forks: 11600,
-    version: '1.75.0',
-    view_count: 150000,
-    rating: 4.9,
-    status: 'approved',
-    created_at: '2024-01-01',
-    updated_at: '2024-01-01',
-    tags: ['编程语言', '系统编程', '安全'],
-  },
-  {
-    id: 6,
-    name: 'ClickHouse',
-    description: '列式数据库管理系统',
-    github_repo: 'ClickHouse/ClickHouse',
-    stars: 30000,
-    forks: 6000,
-    version: '23.12',
-    view_count: 80000,
-    rating: 4.6,
-    status: 'approved',
-    created_at: '2024-01-01',
-    updated_at: '2024-01-01',
-    tags: ['数据库', 'OLAP', '列式存储'],
-  },
-  {
-    id: 7,
-    name: 'etcd',
-    description: '分布式键值存储',
-    github_repo: 'etcd-io/etcd',
-    stars: 44000,
-    forks: 12000,
-    version: '3.5.10',
-    view_count: 90000,
-    rating: 4.5,
-    status: 'approved',
-    created_at: '2024-01-01',
-    updated_at: '2024-01-01',
-    tags: ['分布式', '一致性', 'KV存储'],
-  },
-  {
-    id: 8,
-    name: 'gRPC',
-    description: '高性能RPC框架',
-    github_repo: 'grpc/grpc',
-    stars: 39000,
-    forks: 10000,
-    version: '1.60.0',
-    view_count: 75000,
-    rating: 4.7,
-    status: 'approved',
-    created_at: '2024-01-01',
-    updated_at: '2024-01-01',
-    tags: ['RPC', '微服务', '高性能'],
-  },
-];
-
-void demoTools;

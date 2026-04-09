@@ -110,7 +110,7 @@ class ToolCRUD:
                 self.db.add(translation)
 
             await self.db.commit()
-            await self.db.refresh(tool)
+            await self.db.refresh(tool, ["translations"])
             return tool
         except IntegrityError as exc:
             await self.db.rollback()
@@ -466,10 +466,37 @@ class CategoryCRUD:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_all(self) -> List[Category]:
-        stmt = select(Category).order_by(Category.sort_order)
+    async def get_all(self) -> List[Tuple[Category, int]]:
+        """Get all categories with tool counts, including tools in subcategories."""
+        stmt = (
+            select(Category, func.count(Tool.id).label("tool_count"))
+            .outerjoin(Tool, and_(Tool.category_id == Category.id, Tool.status == "approved"))
+            .group_by(Category.id)
+            .order_by(Category.sort_order)
+        )
         result = await self.db.execute(stmt)
-        return list(result.scalars().all())
+        cat_rows = list(result.all())
+
+        cat_map = {row[0].id: {"cat": row[0], "count": row[1], "parent_id": row[0].parent_id} for row in cat_rows}
+        children_map = {}
+        for cat_id, data in cat_map.items():
+            pid = data["parent_id"]
+            if pid:
+                children_map.setdefault(pid, []).append(cat_id)
+
+        def get_total_count(curr_id: int) -> int:
+            total = cat_map[curr_id]["count"]
+            for child_id in children_map.get(curr_id, []):
+                total += get_total_count(child_id)
+            return total
+
+        final_list = []
+        for row in cat_rows:
+            cat_obj = row[0]
+            cat_id = cat_obj.id
+            final_list.append((cat_obj, get_total_count(cat_id)))
+            
+        return final_list
 
     async def get_by_slug(self, slug: str) -> Optional[Category]:
         stmt = select(Category).where(Category.slug == slug)

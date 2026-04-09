@@ -194,15 +194,16 @@ async def update_comment(
 
 @router.delete("/comments/{comment_id}")
 async def delete_comment(comment_id: int, current_user: TokenData = Depends(get_current_user)):
-    """Soft-delete the current user's comment."""
+    """Soft-delete the current user's or any comment if admin."""
     async with async_session_maker() as db:
-        stmt = select(Comment).where(
-            Comment.id == comment_id,
-            Comment.user_id == current_user.user_id,
-        )
+        stmt = select(Comment).where(Comment.id == comment_id)
         existing = (await db.execute(stmt)).scalar_one_or_none()
+        
         if not existing:
-            raise HTTPException(status_code=404, detail="Comment not found or access denied")
+            raise HTTPException(status_code=404, detail="Comment not found")
+            
+        if existing.user_id != current_user.user_id and current_user.role != "admin":
+            raise HTTPException(status_code=403, detail="Access denied: Cannot delete other user's comment")
 
         existing.is_deleted = True
         existing.deleted_at = datetime.utcnow()

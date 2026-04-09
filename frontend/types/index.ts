@@ -140,6 +140,7 @@ export interface Category {
   slug: string;
   parent_id?: number;
   children?: Category[];
+  tool_count?: number;
 }
 
 // ============================================================

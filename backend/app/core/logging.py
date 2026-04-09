@@ -3,12 +3,24 @@
 import json
 import logging
 import sys
+import contextvars
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+request_id_ctx_var: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("request_id", default=None)
+
 from app.core.config import settings
+
+class RequestContextFilter(logging.Filter):
+    """Filter that injects request context like request_id."""
+    def filter(self, record: logging.LogRecord) -> bool:
+        req_id = request_id_ctx_var.get()
+        if req_id:
+            record.request_id = req_id
+        return True
+
 
 
 class JSONFormatter(logging.Formatter):
@@ -95,6 +107,7 @@ def setup_logging(
             datefmt="%Y-%m-%d %H:%M:%S",
         )
     console_handler.setFormatter(console_formatter)
+    console_handler.addFilter(RequestContextFilter())
     root_logger.addHandler(console_handler)
 
     if log_file or log_dir:
@@ -108,6 +121,7 @@ def setup_logging(
 
         file_handler = logging.FileHandler(log_file_path, encoding="utf-8")
         file_handler.setFormatter(JSONFormatter())
+        file_handler.addFilter(RequestContextFilter())
         root_logger.addHandler(file_handler)
 
     logging.getLogger("uvicorn").setLevel(logging.INFO)
@@ -133,6 +147,15 @@ service_logger = logging.getLogger("app.services")
 db_logger = logging.getLogger("app.db")
 auth_logger = logging.getLogger("app.auth")
 security_logger = logging.getLogger("app.security")
+
+
+def log_debug(message: str, details: Optional[Dict[str, Any]] = None):
+    """Log detailed debug information."""
+    if settings.DEBUG:
+        api_logger.debug(
+            message,
+            extra={"details": details or {}}
+        )
 
 
 def log_api_request(

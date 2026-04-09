@@ -42,9 +42,10 @@ interface CategoryCardProps {
   toolCount?: number;
 }
 
-export function CategoryCard({ category, toolCount = 0 }: CategoryCardProps) {
+export function CategoryCard({ category, toolCount }: CategoryCardProps) {
   const Icon = categoryIcons[category.slug] || Code2;
   const colorClass = categoryColors[category.slug] || 'from-slate-500 to-slate-600';
+  const count = toolCount ?? (category as Category & { tool_count?: number }).tool_count ?? 0;
 
   return (
     <Link href={`/categories/${category.slug}`}>
@@ -68,7 +69,7 @@ export function CategoryCard({ category, toolCount = 0 }: CategoryCardProps) {
           </p>
 
           <div className="mt-4 flex items-center text-sm text-slate-400">
-            <span>{toolCount} 个工具</span>
+            <span>{count} 个工具</span>
           </div>
         </CardContent>
       </Card>

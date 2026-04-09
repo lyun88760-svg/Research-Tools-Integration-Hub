@@ -7,10 +7,13 @@
 环境变量优先级高于 .env 文件中的值。
 """
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional, Any
 from pathlib import Path
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 class Settings(BaseSettings):
@@ -70,6 +73,15 @@ class Settings(BaseSettings):
             if normalized in {"dev", "development", "on", "1", "true", "yes"}:
                 return True
         return value
+
+    @model_validator(mode="after")
+    def validate_production_settings(self) -> "Settings":
+        if not self.DEBUG:
+            if self.SECRET_KEY == "your-secret-key-change-in-production":
+                raise ValueError("In production mode, SECRET_KEY must be a strong, unique value instead of the default.")
+            if not self.DATABASE_URL:
+                logger.warning("DATABASE_URL is not set in production. Falling back to SQLite. This is not recommended for production.")
+        return self
 
 # 全局配置单例
 settings = Settings()

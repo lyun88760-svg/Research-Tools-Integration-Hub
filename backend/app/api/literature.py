@@ -54,204 +54,7 @@ def _to_response(reference: LiteratureReference, username: str | None = None) ->
     )
 
 
-def _build_tags_json(*values: str) -> str | None:
-    tags = [value for value in values if value]
-    return json.dumps(tags, ensure_ascii=False) if tags else None
-
-
-def _summary_row_to_response(summary_row: LiteratureAISummary) -> LiteratureAISummaryResponse:
-    def _parse_list(value: str | None) -> list[str]:
-        if not value:
-            return []
-        try:
-            parsed = json.loads(value)
-            if isinstance(parsed, list):
-                return [str(item) for item in parsed if str(item).strip()]
-        except Exception:
-            pass
-        return [part.strip() for part in value.split(",") if part.strip()]
-
-    return LiteratureAISummaryResponse(
-        reference_id=summary_row.reference_id,
-        locale=summary_row.locale,  # type: ignore[arg-type]
-        summary=summary_row.summary,
-        key_points=_parse_list(summary_row.key_points),
-        keywords=_parse_list(summary_row.keywords),
-        takeaways=_parse_list(summary_row.takeaways),
-        limitations=_parse_list(summary_row.limitations),
-        model_name=summary_row.model_name,
-        generated_at=summary_row.generated_at,
-    )
-
-
-async def _generate_or_get_summary(
-    db,
-    reference: LiteratureReference,
-    *,
-    locale: str,
-    force: bool,
-    created_by: int,
-) -> tuple[LiteratureAISummaryResponse, bool]:
-    stmt = select(LiteratureAISummary).where(
-        LiteratureAISummary.reference_id == reference.id,
-        LiteratureAISummary.locale == locale,
-    )
-    cached = (await db.execute(stmt)).scalar_one_or_none()
-    if cached and not force:
-        return _summary_row_to_response(cached), True
-
-    if not reference.abstract and not reference.title:
-        raise HTTPException(status_code=400, detail="Reference lacks text to summarize")
-
-    generated = await generate_summary(reference, locale=locale)
-    cache_values = summary_to_cache(generated, created_by=created_by)
-
-    if cached:
-        cached.summary = cache_values["summary"]
-        cached.key_points = cache_values["key_points"]
-        cached.keywords = cache_values["keywords"]
-        cached.takeaways = cache_values["takeaways"]
-        cached.limitations = cache_values["limitations"]
-        cached.model_name = cache_values["model_name"]
-        cached.created_by = cache_values["created_by"]
-    else:
-        cached = LiteratureAISummary(**cache_values)
-        db.add(cached)
-
-    await db.commit()
-    await db.refresh(cached)
-    return _summary_row_to_response(cached), False
-
-
-def _normalize_title(value: str | None) -> str:
-    if not value:
-        return ""
-    return re.sub(r"[^a-z0-9]+", "", value.lower())
-
-
-def _extract_json_tags(tags: str | None) -> list[str]:
-    if not tags:
-        return []
-    try:
-        parsed = json.loads(tags)
-        if isinstance(parsed, list):
-            return [str(item) for item in parsed if str(item).strip()]
-    except Exception:
-        pass
-    return [part.strip() for part in tags.split(",") if part.strip()]
-
-
-def _tags_with_arxiv_id(tags: str | None, arxiv_id: str) -> bool:
-    normalized = arxiv_id.lower()
-    return any(tag.lower() == f"arxiv:{normalized}" for tag in _extract_json_tags(tags))
-
-
-async def _find_duplicate_reference(
-    db,
-    tool_id: int,
-    title: str,
-    doi: str | None = None,
-    arxiv_id: str | None = None,
-) -> LiteratureReference | None:
-    stmt = select(LiteratureReference).where(LiteratureReference.tool_id == tool_id)
-    references = (await db.execute(stmt)).scalars().all()
-
-    normalized_title = _normalize_title(title)
-    normalized_doi = doi.strip().lower() if doi else None
-    normalized_arxiv = arxiv_id.strip().lower() if arxiv_id else None
-
-    for reference in references:
-        if normalized_doi and reference.doi and reference.doi.strip().lower() == normalized_doi:
-            return reference
-        if normalized_arxiv and _tags_with_arxiv_id(reference.tags, normalized_arxiv):
-            return reference
-        if normalized_title and _normalize_title(reference.title) == normalized_title:
-            return reference
-
-    return None
-
-
-def _merge_reference_fields(
-    reference: LiteratureReference,
-    *,
-    title: str,
-    authors: str | None = None,
-    year: int | None = None,
-    venue: str | None = None,
-    doi: str | None = None,
-    url: str | None = None,
-    abstract: str | None = None,
-    tags: str | None = None,
-) -> bool:
-    updated = False
-    incoming = {
-        "title": title,
-        "authors": authors,
-        "year": year,
-        "venue": venue,
-        "doi": doi,
-        "url": url,
-        "abstract": abstract,
-        "tags": tags,
-    }
-    for key, value in incoming.items():
-        if value is None or value == "":
-            continue
-        current = getattr(reference, key)
-        if current in (None, ""):
-            setattr(reference, key, value)
-            updated = True
-    return updated
-
-
-async def _create_or_update_reference(
-    db,
-    tool_id: int,
-    *,
-    title: str,
-    authors: str | None = None,
-    year: int | None = None,
-    venue: str | None = None,
-    doi: str | None = None,
-    url: str | None = None,
-    abstract: str | None = None,
-    tags: str | None = None,
-    created_by: int | None = None,
-    arxiv_id: str | None = None,
-) -> LiteratureReference:
-    duplicate = await _find_duplicate_reference(db, tool_id, title, doi=doi, arxiv_id=arxiv_id)
-    if duplicate:
-        if _merge_reference_fields(
-            duplicate,
-            title=title,
-            authors=authors,
-            year=year,
-            venue=venue,
-            doi=doi,
-            url=url,
-            abstract=abstract,
-            tags=tags,
-        ):
-            await db.commit()
-            await db.refresh(duplicate)
-        return duplicate
-
-    reference = LiteratureReference(
-        tool_id=tool_id,
-        title=title,
-        authors=authors,
-        year=year,
-        venue=venue,
-        doi=doi,
-        url=url,
-        abstract=abstract,
-        tags=tags,
-        created_by=created_by,
-    )
-    db.add(reference)
-    await db.commit()
-    await db.refresh(reference)
-    return reference
+from app.crud.crud_literature import LiteratureCRUD, build_tags_json
 
 
 @router.get("/tools/{tool_id}/literature", response_model=LiteratureReferenceListResponse)
@@ -309,8 +112,7 @@ async def create_literature_reference(
         if not tool:
             raise HTTPException(status_code=404, detail="Tool not found")
 
-        reference = await _create_or_update_reference(
-            db,
+        reference = await LiteratureCRUD(db).create_or_update_reference(
             tool_id,
             title=payload.title.strip(),
             authors=payload.authors.strip() if payload.authors else None,
@@ -438,8 +240,7 @@ async def resolve_arxiv_input(
             if not paper:
                 raise HTTPException(status_code=404, detail="DOI not found in Crossref")
 
-            reference = await _create_or_update_reference(
-                db,
+            reference = await LiteratureCRUD(db).create_or_update_reference(
                 tool_id,
                 title=paper["title"],
                 authors=", ".join(paper["authors"]) if paper.get("authors") else None,
@@ -448,7 +249,7 @@ async def resolve_arxiv_input(
                 doi=paper.get("doi"),
                 url=paper.get("url"),
                 abstract=paper.get("abstract"),
-                tags=_build_tags_json("source:crossref", f"doi:{paper.get('doi')}" if paper.get("doi") else ""),
+                tags=build_tags_json("source:crossref", f"doi:{paper.get('doi')}" if paper.get("doi") else ""),
                 created_by=current_user.user_id,
             )
             creator = await db.get(User, reference.created_by) if reference.created_by else None
@@ -467,8 +268,7 @@ async def resolve_arxiv_input(
             if not paper:
                 raise HTTPException(status_code=404, detail="arXiv paper not found")
 
-            reference = await _create_or_update_reference(
-                db,
+            reference = await LiteratureCRUD(db).create_or_update_reference(
                 tool_id,
                 title=paper["title"],
                 authors=", ".join(paper["authors"]) if paper.get("authors") else None,
@@ -477,7 +277,7 @@ async def resolve_arxiv_input(
                 doi=paper.get("doi"),
                 url=paper.get("abs_url"),
                 abstract=paper.get("summary"),
-                tags=_build_tags_json(*(paper.get("categories") or []), f"arXiv:{paper['arxiv_id']}", "source:arxiv"),
+                tags=build_tags_json(*(paper.get("categories") or []), f"arXiv:{paper['arxiv_id']}", "source:arxiv"),
                 created_by=current_user.user_id,
                 arxiv_id=arxiv_id,
             )
@@ -489,7 +289,13 @@ async def resolve_arxiv_input(
                 reference=_to_response(reference, creator.username if creator else None),
             )
 
-    results = await search_papers(query=raw_query, max_results=8)
+    try:
+        results = await search_papers(query=raw_query, max_results=8)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+        
     return LiteratureResolveResponse(
         mode="search",
         input=raw_query,
@@ -521,14 +327,13 @@ async def import_arxiv_reference(
         venue = "arXiv"
         url = paper.get("abs_url")
         abstract = paper.get("summary")
-        tags = _build_tags_json(
+        tags = build_tags_json(
             *(paper.get("categories") or []),
             f"arXiv:{paper['arxiv_id']}",
             "source:arxiv",
         )
 
-        reference = await _create_or_update_reference(
-            db,
+        reference = await LiteratureCRUD(db).create_or_update_reference(
             tool_id=tool_id,
             title=title,
             authors=authors,
@@ -560,8 +365,7 @@ async def generate_literature_ai_summary(
             reference = await db.get(LiteratureReference, reference_id)
             if not reference:
                 raise HTTPException(status_code=404, detail="Reference not found")
-            summary, _cached = await _generate_or_get_summary(
-                db,
+            summary, _cached = await LiteratureCRUD(db).generate_or_get_summary(
                 reference,
                 locale=payload.locale,
                 force=payload.force,
@@ -596,8 +400,7 @@ async def generate_literature_ai_summary_batch(
             items: list[LiteratureAISummaryBatchItem] = []
             cached_count = 0
             for reference in references:
-                summary, cached = await _generate_or_get_summary(
-                    db,
+                summary, cached = await LiteratureCRUD(db).generate_or_get_summary(
                     reference,
                     locale=payload.locale,
                     force=payload.force,

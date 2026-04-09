@@ -219,8 +219,20 @@ async def get_categories():
     """获取所有分类"""
     async with async_session_maker() as db:
         crud = CategoryCRUD(db)
-        categories = await crud.get_all()
-        return categories
+        categories_with_counts = await crud.get_all()
+        return [
+            CategoryResponse(
+                id=cat.id,
+                parent_id=cat.parent_id,
+                name_en=cat.name_en,
+                name_zh=cat.name_zh,
+                slug=cat.slug,
+                icon=cat.icon,
+                sort_order=cat.sort_order,
+                tool_count=tool_count,
+            )
+            for cat, tool_count in categories_with_counts
+        ]
 
 
 # =====================================================

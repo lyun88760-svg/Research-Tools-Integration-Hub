@@ -154,7 +154,7 @@ export function ToolDetailClient({ toolId }: ToolDetailClientProps) {
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Eye className="h-5 w-5 text-slate-400" />
-                  <span className="text-slate-600">{formatNumber(tool.view_count)} 次浏览</span>
+                  <span className="text-slate-600">{formatNumber(tool.view_count ?? 0)} 次浏览</span>
                 </div>
                 {tool.rating_avg !== undefined && tool.rating_avg > 0 && (
                   <div className="flex items-center gap-1.5">

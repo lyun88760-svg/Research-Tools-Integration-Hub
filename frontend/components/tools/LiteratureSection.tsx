@@ -150,9 +150,13 @@ function tagsInputToJson(input: string): string | undefined {
   return tags.length > 0 ? JSON.stringify(tags) : undefined;
 }
 
-function parseTags(tags?: string): string[] {
+function parseTags(tags?: string | string[]): string[] {
   if (!tags) {
     return [];
+  }
+
+  if (Array.isArray(tags)) {
+    return tags.map((item) => String(item).trim()).filter(Boolean);
   }
 
   try {

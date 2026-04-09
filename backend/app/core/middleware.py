@@ -51,6 +51,10 @@ def add_middleware(app):
         # 生成请求ID
         request_id = str(uuid.uuid4())
         request.state.request_id = request_id
+        
+        # 将 request_id 设置到 contextvars 中，以便在任何地方的日志中获取
+        from app.core.logging import request_id_ctx_var
+        token = request_id_ctx_var.set(request_id)
 
         # 记录请求开始时间
         start_time = time.time()

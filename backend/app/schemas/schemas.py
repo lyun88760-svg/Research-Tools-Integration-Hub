@@ -51,6 +51,7 @@ class CategoryResponse(BaseModel):
     slug: str
     icon: Optional[str] = None
     sort_order: int
+    tool_count: int = 0
 
     class Config:
         from_attributes = True

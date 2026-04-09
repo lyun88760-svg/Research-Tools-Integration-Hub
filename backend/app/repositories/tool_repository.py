@@ -4,13 +4,14 @@
 """
 
 from typing import List, Optional, Tuple
-from datetime import datetime
-from sqlalchemy import select, and_, or_, desc, func
+from datetime import datetime, timedelta
+from sqlalchemy import select, and_, or_, desc, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Select
 
 from app.repositories.base import BaseRepository
-from app.models.models import Tool, ToolTranslation, Category, User
+from app.models.tool import Tool, ToolTranslation, Category
+from app.models.user import User
 
 
 class ToolRepository(BaseRepository[Tool]):
@@ -390,7 +391,7 @@ class ToolRepository(BaseRepository[Tool]):
         Returns:
             工具列表
         """
-        cutoff_date = datetime.utcnow() - datetime.timedelta(days=days)
+        cutoff_date = datetime.utcnow() - timedelta(days=days)
 
         stmt = (
             select(Tool)

@@ -7,12 +7,12 @@ from pydantic import BaseModel, Field
 
 
 class LiteratureReferenceBase(BaseModel):
-    title: str = Field(..., min_length=1, max_length=500)
-    authors: Optional[str] = Field(None, max_length=500)
-    year: Optional[int] = Field(None, ge=1800, le=2200)
-    venue: Optional[str] = Field(None, max_length=255)
-    doi: Optional[str] = Field(None, max_length=255)
-    url: Optional[str] = Field(None, max_length=500)
+    title: str = Field(..., min_length=1)
+    authors: Optional[str] = None
+    year: Optional[int] = None
+    venue: Optional[str] = None
+    doi: Optional[str] = None
+    url: Optional[str] = None
     abstract: Optional[str] = None
     tags: Optional[str] = None  # JSON string
 
@@ -22,12 +22,12 @@ class LiteratureReferenceCreate(LiteratureReferenceBase):
 
 
 class LiteratureReferenceUpdate(BaseModel):
-    title: Optional[str] = Field(None, min_length=1, max_length=500)
-    authors: Optional[str] = Field(None, max_length=500)
-    year: Optional[int] = Field(None, ge=1800, le=2200)
-    venue: Optional[str] = Field(None, max_length=255)
-    doi: Optional[str] = Field(None, max_length=255)
-    url: Optional[str] = Field(None, max_length=500)
+    title: Optional[str] = Field(None, min_length=1)
+    authors: Optional[str] = None
+    year: Optional[int] = None
+    venue: Optional[str] = None
+    doi: Optional[str] = None
+    url: Optional[str] = None
     abstract: Optional[str] = None
     tags: Optional[str] = None
 
